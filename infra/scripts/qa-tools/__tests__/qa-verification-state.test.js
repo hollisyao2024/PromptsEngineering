@@ -266,3 +266,13 @@ test('describeReceiptBusiness renders the audit line qa merge prints for a recei
     /^QA_RECEIPT_BUSINESS=INVALID\|business\.gate must be PASS$/u,
   );
 });
+
+test('local receipt binds mode and both local commits without PR references', () => {
+  const current = { ...IDENTITY, local: true };
+  const receipt = buildQaVerificationReceipt(current);
+  assert.equal(validateQaVerificationReceipt(receipt, current), receipt);
+  assert.throws(() => validateQaVerificationReceipt(receipt, { ...current, baseSha: C }), /BASE_SHA/);
+  assert.throws(() => validateQaVerificationReceipt(receipt, { ...current, headSha: C }), /HEAD_SHA/);
+  assert.throws(() => validateQaVerificationReceipt(receipt, IDENTITY), /GIT_MODE/);
+  assert.throws(() => validateQaVerificationReceipt(buildQaVerificationReceipt(IDENTITY), current), /GIT_MODE/);
+});

@@ -20,10 +20,12 @@ const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const {
   loadConfig,
+  resolveRuntimePath,
   resolveRepoRoot,
   getMainRepoRoot: sharedGetMainRepoRoot,
 } = require('../shared/config');
 const {
+  acquireLock,
   isPathInside,
   isSamePath,
   parseWorktreePorcelain,
@@ -1574,6 +1576,52 @@ function printSummary(
 
 // ==================== 主流程 ====================
 
+function mergeLocalDelivery({ config, args, mainRepoRoot, mainWorkspacePath, baseBranch }) {
+  const branch = getCurrentBranch();
+  if (!branch || branch === baseBranch) throw new Error('Local QA merge requires a feature worktree');
+  const releaseConfig = config.release || {};
+  if (args.bumpVersion || args.createTag || releaseConfig.updateChangelog ||
+      (releaseConfig.bumpVersion && !args.noVersionBump) || (releaseConfig.createTag && !args.noTag)) {
+    throw new Error('Local QA merge fast-forwards the verified commit; run versioning and tagging as separate release steps');
+  }
+  const lockDir = resolveRuntimePath(config, mainRepoRoot, config.worktree?.lockDir, 'agent-locks');
+  const release = acquireLock(lockDir, 'local-qa-merge', 30000);
+  try {
+    checkMergeWorktrees(repoRoot, mainWorkspacePath);
+    const read = (args) => runGit(args, { cwd: mainWorkspacePath, capture: true }).trim();
+    if (read(['branch', '--show-current']) !== baseBranch) throw new Error('Configured base must be checked out for local QA merge');
+    const receipt = readQaVerificationReceipt(config, mainRepoRoot, repoRoot);
+    const baseSha = read(['rev-parse', '--verify', 'HEAD^{commit}']);
+    const headSha = read(['rev-parse', '--verify', `refs/heads/${branch}^{commit}`]);
+    // A previous merge may have fast-forwarded successfully before cleanup.
+    const alreadyMerged = receipt && baseSha === headSha && headSha === receipt.head_sha;
+    validateQaVerificationReceipt(receipt, {
+      local: true, baseBranch, branch, baseSha: alreadyMerged ? receipt.base_sha : baseSha, headSha,
+    });
+    read(['merge-base', '--is-ancestor', receipt.base_sha, headSha]);
+    if (!alreadyMerged && !runPreMergeChecks({ config, scope: args.scope, cwd: repoRoot, baseSha, headSha })) {
+      throw new Error('Local pre-merge checks failed');
+    }
+    if (args.dryRun) {
+      console.log('STATUS=DRY_RUN');
+      return;
+    }
+    if (!alreadyMerged) {
+      checkMergeWorktrees(repoRoot, mainWorkspacePath);
+      if (read(['rev-parse', 'HEAD']) !== baseSha) throw new Error('Base changed after QA');
+      runGit(['merge', '--ff-only', headSha], { cwd: mainWorkspacePath });
+    }
+    if (read(['rev-parse', 'HEAD']) !== headSha) throw new Error('Local merge verification failed');
+    const cleanup = cleanupWorktree(branch, mainRepoRoot, { expectedHead: headSha });
+    if (!cleanup.deferred) removeSession(config, mainRepoRoot, branch);
+    removeQaVerificationReceipt(config, mainRepoRoot, repoRoot);
+    console.log(`MERGE_STATUS=MERGED\nMAIN_COMMIT=${headSha}\nPUSH_STATUS=LOCAL_ONLY`);
+    console.log(`CLEANUP_STATUS=${cleanup.preserved ? 'PRESERVED' : cleanup.deferred ? 'PENDING' : 'COMPLETE'}`);
+  } finally {
+    release();
+  }
+}
+
 async function main() {
   try {
     const args = parseArgs(process.argv.slice(2));
@@ -1593,6 +1641,10 @@ async function main() {
     const mainWorkspacePath = resolveMainWorkspacePath(mainRepoRoot, baseBranch);
     if (path.resolve(mainWorkspacePath) !== path.resolve(process.cwd())) {
       console.log(`\x1b[36m${baseBranch} 当前位于独立 worktree：${mainWorkspacePath}\x1b[0m`);
+    }
+
+    if (config.git?.mode === 'local') {
+      return mergeLocalDelivery({ config, args, mainRepoRoot, mainWorkspacePath, baseBranch });
     }
 
     // Step 2: 加载 GH_TOKEN

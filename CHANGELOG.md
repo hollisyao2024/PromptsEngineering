@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+## [v3.17.40] - 2026-12-12
+
+- 支持显式本地 Git 模式，无项目远端也能创建 worktree、提交、验证并合并到本地主干。
+
 ## [v3.17.39] - 2026-11-23
 
 - 客户端快捷命令预设统一渠道变体 `--store`/`--direct`（五平台 build）与 `--device`（ios/android dev），变体可与 `/private` 叠加为 `private:<variant>`。

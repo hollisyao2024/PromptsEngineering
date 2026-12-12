@@ -349,17 +349,21 @@ function captureQaVerificationIdentity({
     throw codedError('QA_BRANCH_REQUIRED', `QA verification must run on a feature branch, not configured base ${baseBranch}.`);
   }
 
-  fetchWithBoundedRetry(_runGit, [
-    'fetch', '--prune', 'origin',
-    `+refs/heads/${baseBranch}:refs/remotes/origin/${baseBranch}`,
-    `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
-  ]);
+  const local = config.git?.mode === 'local';
+  const prefix = local ? 'refs/heads' : 'refs/remotes/origin';
+  if (!local) {
+    fetchWithBoundedRetry(_runGit, [
+      'fetch', '--prune', 'origin',
+      `+refs/heads/${baseBranch}:refs/remotes/origin/${baseBranch}`,
+      `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
+    ]);
+  }
 
   const baseSha = _runGit([
-    'rev-parse', '--verify', `refs/remotes/origin/${baseBranch}^{commit}`,
+    'rev-parse', '--verify', `${prefix}/${baseBranch}^{commit}`,
   ]).trim().toLowerCase();
   const remoteHeadSha = _runGit([
-    'rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`,
+    'rev-parse', '--verify', `${prefix}/${branch}^{commit}`,
   ]).trim().toLowerCase();
   const localHeadSha = _runGit(['rev-parse', '--verify', 'HEAD^{commit}']).trim().toLowerCase();
 
@@ -387,6 +391,7 @@ function captureQaVerificationIdentity({
     branch,
     baseSha,
     headSha: remoteHeadSha,
+    local,
     verifiedAt,
   });
 }
@@ -454,7 +459,7 @@ function getChangedFilesForSession(config = loadConfig({ repoRoot })) {
   const fileSet = new Set();
   const baseBranch = config.baseBranch || 'main';
   const diffSources = [
-    ['diff', '--name-only', '--diff-filter=ACMR', `origin/${baseBranch}...HEAD`],
+    ['diff', '--name-only', '--diff-filter=ACMR', `${config.git?.mode === 'local' ? 'refs/heads' : 'origin'}/${baseBranch}...HEAD`],
     ['diff', '--name-only', '--diff-filter=ACMR', 'HEAD~1..HEAD'],
   ];
 

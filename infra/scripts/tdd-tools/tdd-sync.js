@@ -338,7 +338,7 @@ function defaultRunGit(args, cwd) {
   });
 }
 
-function syncWithBase({ repoRoot: cwd, baseBranch, runGit }) {
+function syncWithBase({ repoRoot: cwd, baseBranch, local = false, runGit }) {
   const base = String(baseBranch || '').trim();
   if (!base) throw baseSyncError('BASE_BRANCH_MISSING', 'config.baseBranch is empty', '在 agent.config.json 设置 baseBranch 后重跑 pnpm agent -- tdd sync');
   const git = (args) => {
@@ -346,9 +346,9 @@ function syncWithBase({ repoRoot: cwd, baseBranch, runGit }) {
     if (result.error) throw result.error;
     return { status: result.status, stdout: String(result.stdout || ''), stderr: String(result.stderr || '') };
   };
-  const baseRef = `origin/${base}`;
+  const baseRef = local ? `refs/heads/${base}` : `origin/${base}`;
 
-  if (git(['remote', 'get-url', 'origin']).status !== 0) {
+  if (!local && git(['remote', 'get-url', 'origin']).status !== 0) {
     return { status: 'SKIPPED', baseRef, baseSha: '', merged: false, reason: 'origin remote is not configured' };
   }
   const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim();
@@ -356,9 +356,9 @@ function syncWithBase({ repoRoot: cwd, baseBranch, runGit }) {
     return { status: 'SKIPPED', baseRef, baseSha: '', merged: false, reason: `already on base branch ${base}` };
   }
 
-  const fetched = git(['fetch', '--prune', 'origin', base]);
-  if (fetched.status !== 0) {
-    throw baseSyncError('BASE_FETCH_FAILED', `git fetch origin ${base} failed (exit ${fetched.status}): ${(fetched.stderr || fetched.stdout).trim()}`);
+  if (!local) {
+    const fetched = git(['fetch', '--prune', 'origin', base]);
+    if (fetched.status !== 0) throw baseSyncError('BASE_FETCH_FAILED', `git fetch origin ${base} failed (exit ${fetched.status}): ${(fetched.stderr || fetched.stdout).trim()}`);
   }
   const verified = git(['rev-parse', '--verify', `${baseRef}^{commit}`]);
   if (verified.status !== 0) {
@@ -424,7 +424,7 @@ function main() {
 
   const config = loadConfig({ repoRoot });
   try {
-    const baseSync = syncWithBase({ repoRoot, baseBranch: config.baseBranch || 'main' });
+    const baseSync = syncWithBase({ repoRoot, baseBranch: config.baseBranch || 'main', local: config.git?.mode === 'local' });
     console.log(`BASE_SYNC=${baseSync.status}${baseSync.baseSha ? `  BASE_REF=${baseSync.baseRef}  BASE_SHA=${baseSync.baseSha}  MERGED=${baseSync.merged}` : `  REASON=${baseSync.reason}`}`);
   } catch (error) {
     console.error(`STATUS=BLOCKED\nREASON=${error.code || 'BASE_SYNC_FAILED'}\nSUMMARY=${error.message}\nNEXT_ACTION=${error.nextAction || '修复后重跑 pnpm agent -- tdd sync'}`);
@@ -454,7 +454,7 @@ NEXT_ACTION=${error.nextAction}`);
   const projectCheckFlags = parseProjectCheckFlags(argv);
   const projectCheckOptions = { ...projectCheckFlags };
   if (!projectCheckFlags.allChecks) {
-    const changed = collectChangedFiles({ repoRoot, baseRef: `origin/${config.baseBranch || 'main'}` });
+    const changed = collectChangedFiles({ repoRoot, baseRef: `${config.git?.mode === 'local' ? 'refs/heads' : 'origin'}/${config.baseBranch || 'main'}` });
     if (changed.ok) projectCheckOptions.changedFiles = changed.files;
     else projectCheckOptions.diffError = changed.reason;
   }
@@ -471,7 +471,9 @@ NEXT_ACTION=${error.nextAction}`);
   }
 
   // Step 1.7：Schema-Doc Sync Gate（强制硬门禁，TDD-EXPERT.md §B.10）
-  const schemaDocOk = runSchemaDocSyncCheck(argv);
+  const schemaArgs = config.git?.mode === 'local'
+    ? [`--base=refs/heads/${config.baseBranch}`, ...argv] : argv;
+  const schemaDocOk = runSchemaDocSyncCheck(schemaArgs);
   if (!schemaDocOk) {
     console.error('❌ /tdd sync 失败：Schema-Doc Sync Gate 未通过（详见上方提示）');
     process.exit(1);

@@ -247,10 +247,23 @@ function loadConfig(options = {}) {
     const architecture = readJsonIfExists(architecturePath);
     defaults = deepMerge(defaults, { paths: require('../../../tooling/xirang/paths').derivePaths(architecture) });
   }
-  return deepMerge(
-    deepMerge(deepMerge(defaults, readJsonIfExists(localPath)), envOverrides(options.env || process.env)),
+  let project = readJsonIfExists(localPath);
+  // Use the primary checkout's delivery policy throughout a linked worktree.
+  const gitMarker = path.join(repoRoot, '.git');
+  if (fs.existsSync(gitMarker) && fs.statSync(gitMarker).isFile()) {
+    const primary = readJsonIfExists(path.join(getMainRepoRoot(repoRoot), 'agent.config.json'));
+    if (primary.git?.mode === 'local' && !fs.existsSync(localPath)) project = primary;
+    project = { ...project, git: primary.git ?? defaults.git };
+  }
+  const config = deepMerge(
+    deepMerge(deepMerge(defaults, project), envOverrides(options.env || process.env)),
     cliOverrides(cli)
   );
+  if (config.git !== undefined && (!isPlainObject(config.git)
+      || !['remote', 'local'].includes(config.git.mode))) {
+    throw new Error('git.mode must be remote or local');
+  }
+  return config;
 }
 
 function resolveFromRepo(repoRoot, relativePath) {

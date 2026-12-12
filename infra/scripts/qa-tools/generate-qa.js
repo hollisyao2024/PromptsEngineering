@@ -157,7 +157,10 @@ function listDirsWithRequiredFile(baseDir, requiredFile) {
 function getChangedFilesForSession() {
   const fileSet = new Set();
 
-  const diffSources = [
+  const config = loadConfig({ repoRoot: getWorktreeRoot() });
+  const diffSources = config.git?.mode === 'local' ? [
+    ['diff', '--name-only', '--diff-filter=ACMR', `refs/heads/${config.baseBranch}...HEAD`],
+  ] : [
     ['diff', '--name-only', '--diff-filter=ACMR', 'origin/main...HEAD'],
     ['diff', '--name-only', '--diff-filter=ACMR', 'origin/master...HEAD'],
     ['diff', '--name-only', '--diff-filter=ACMR', 'HEAD~1..HEAD'],

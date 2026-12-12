@@ -457,7 +457,7 @@ function resolveRange(cwd, config, baseRef) {
   const headSha = git(cwd, ['rev-parse', '--verify', 'HEAD^{commit}']).trim();
   if (baseRef) return { baseSha: git(cwd, ['rev-parse', '--verify', `${baseRef}^{commit}`]).trim(), headSha };
   const baseBranch = config.baseBranch || 'main';
-  const remote = `refs/remotes/origin/${baseBranch}`;
+  const remote = config.git?.mode === 'local' ? `refs/heads/${baseBranch}` : `refs/remotes/origin/${baseBranch}`;
   const mergeBase = git(cwd, ['merge-base', remote, headSha], { allowFailure: true });
   if (!mergeBase) {
     const error = new Error(`无法解析 ${remote} 与 HEAD 的 merge-base`);

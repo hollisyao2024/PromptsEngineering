@@ -1720,3 +1720,19 @@ test('listWorktrees reports paths in the native spelling used by getMainRepoRoot
   assert.deepEqual(entries.filter((entry) => entry.path !== mainRoot).map((entry) => entry.branch), ['feature/native']);
   assert.equal(entries.find((entry) => entry.branch === 'feature/native').path, path.normalize(fs.realpathSync(linked)));
 });
+
+test('explicit local delivery creates a worktree from local main without origin', (t) => {
+  const fixture = initRemoteWorktreeFixture();
+  t.after(() => safeRemoveTreeNoFollow(fixture.container, { allowedRoot: realTemporaryRoot }));
+  runGit(fixture.repo, ['remote', 'remove', 'origin']);
+  const configPath = path.join(fixture.repo, 'agent.config.json');
+  const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  config.git = { mode: 'local' };
+  fs.writeFileSync(configPath, JSON.stringify(config));
+  const expected = runGit(fixture.repo, ['rev-parse', 'main']);
+  const result = createOrResumeWorktree({ cwd: fixture.repo, cli: { phase: 'tdd', desc: 'local delivery' } });
+  assert.equal(result.baseRef, 'refs/heads/main');
+  assert.equal(result.baseCommit, expected);
+  assert.equal(result.fetchStatus, 'SKIPPED');
+  assert.equal(result.baseFreshness, 'VERIFIED');
+});

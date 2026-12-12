@@ -8,7 +8,7 @@
 'use strict';
 
 const { spawnSync } = require('child_process');
-const { resolveRepoRoot } = require('../shared/config');
+const { loadConfig, resolveRepoRoot } = require('../shared/config');
 const { getProjectGitHubToken } = require('../shared/github-auth');
 const { resolveCommitIdentity } = require('../shared/github-identity');
 const { exitOnHelp } = require('../shared/cli-help');
@@ -72,7 +72,8 @@ function main({
   }
 
   const args = ['commit', ...argv];
-  const token = getProjectGitHubToken({ repoRoot, cwd, env });
+  const local = loadConfig({ repoRoot }).git?.mode === 'local';
+  const token = local ? '' : getProjectGitHubToken({ repoRoot, cwd, env });
   let resolved;
   try {
     resolved = resolveCommitIdentity({ args, cwd, env, token, lookup });
@@ -85,8 +86,8 @@ function main({
   }
   if (resolved.source === 'unresolved') {
     return blocked(log, {
-      summary: 'git 没有提交身份，且未从 .env.local 读取到 GH_TOKEN，无法推导提交身份',
-      nextAction: '在仓库 .env.local 配置 GH_TOKEN 后重试；不要改用手填身份或 git 自动探测',
+      summary: local ? '本地 Git 提交身份未配置' : 'git 没有提交身份，且未从 .env.local 读取到 GH_TOKEN，无法推导提交身份',
+      nextAction: local ? '为本地仓库配置 git user.name 和 user.email 后重试' : '在仓库 .env.local 配置 GH_TOKEN 后重试；不要改用手填身份或 git 自动探测',
       source: 'unresolved',
     });
   }

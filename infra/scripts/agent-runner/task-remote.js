@@ -71,6 +71,7 @@ function isoAt(now) {
 // 配置
 
 function resolveRemoteConfig(config) {
+  if (config?.git?.mode === 'local') return { enabled: false };
   const task = config && config.task;
   if (task === undefined || task === null) return { enabled: false };
   if (!isPlainObject(task)) return { enabled: true, error: 'task must be an object' };

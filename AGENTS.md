@@ -66,6 +66,10 @@
 
 治理文档只使用模块化结构：总纲负责索引，`docs/{prd|arch|task|qa}-modules/module-list.md` 维护模块清单，各功能域在独立目录维护详情。
 
+## 本地 Git 交付
+
+项目在主 worktree 的 `agent.config.json` 设置 `"git": { "mode": "local" }` 后，先在本地建立配置主干的首个提交，并配置 Git 提交身份。继续使用 worktree、TDD、QA 和 finish 入口。worktree 和 QA 以本地主干为准，`tdd push` 仅提交本地分支，`qa merge` 快进到 QA 核验的固定提交。主干验收核对本地 SHA、清理状态和 finish 结果，远端提交与 PR 字段记为不适用。模板同步仍从官方源下载。默认 `remote` 模式继续执行远端门禁。
+
 ## Worktree-First
 
 - 只读排查不建 worktree；任何 tracked 文件修改必须先执行 `pnpm agent -- worktree new --phase=<phase> --task <id>`。

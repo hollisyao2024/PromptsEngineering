@@ -162,7 +162,7 @@ function evaluateCompletionGuard(input) {
     };
   }
 
-  if (MAIN_BRANCHES.has(branch)) {
+  if (input.localDelivery ? branch === input.baseBranch : MAIN_BRANCHES.has(branch)) {
     if (dirty) {
       return block('主分支存在未提交改动，不能收口。', 'dirty', {
         branch,
@@ -191,7 +191,7 @@ function evaluateCompletionGuard(input) {
     ? Number(input.aheadOfUpstream || 0) === 0
     : Boolean(input.remoteHeadMatchesHead);
 
-  if (!pushedToRemote) {
+  if (!input.localDelivery && !pushedToRemote) {
     return block('当前任务分支尚未完整推送到远端，必须先执行 /tdd push。', 'unpushed', {
       branch,
       dirty,
@@ -228,6 +228,7 @@ function refExists(repoRoot, ref) {
 
 function resolveBaseRef(repoRoot, config) {
   const baseBranch = (config && config.baseBranch) || 'main';
+  if (config?.git?.mode === 'local') return `refs/heads/${baseBranch}`;
   const remoteRef = `origin/${baseBranch}`;
   if (refExists(repoRoot, remoteRef)) return remoteRef;
   if (refExists(repoRoot, baseBranch)) return baseBranch;
@@ -265,9 +266,9 @@ function collectGitState(repoRoot) {
     });
     aheadOfUpstream = ahead.status === 0 ? Number(ahead.stdout.trim() || 0) : 0;
   }
-  const remoteHead = hasUpstream ? '' : getRemoteHead(repoRoot, branch);
-
   const config = loadConfig({ repoRoot });
+  const localDelivery = config.git?.mode === 'local';
+  const remoteHead = localDelivery || hasUpstream ? '' : getRemoteHead(repoRoot, branch);
   const baseRef = resolveBaseRef(repoRoot, config);
   const merged = baseRef
     ? runGit(['merge-base', '--is-ancestor', 'HEAD', baseRef], {
@@ -281,6 +282,8 @@ function collectGitState(repoRoot) {
     statusLines,
     hasUpstream,
     aheadOfUpstream,
+    localDelivery,
+    baseBranch: config.baseBranch,
     remoteHeadMatchesHead: Boolean(remoteHead && remoteHead === head),
     baseRef,
     headMergedToBase: merged,

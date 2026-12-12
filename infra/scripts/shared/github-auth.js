@@ -10,8 +10,8 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { getMainRepoRoot, resolveRepoRoot } = require('./config');
-const { resolveCommitIdentity } = require('./github-identity');
+const { getMainRepoRoot, loadConfig, resolveRepoRoot } = require('./config');
+const { identityRolesForGitArgs, resolveCommitIdentity } = require('./github-identity');
 const { buildProxyEnvironment } = require('../../../tooling/xirang/system-proxy');
 
 const REMOTE_GIT_COMMANDS = new Set(['fetch', 'pull', 'push', 'ls-remote']);
@@ -218,6 +218,9 @@ function buildGitHubGitEnv({
   identityLookup,
   proxyOptions = {},
 } = {}) {
+  if (identityRolesForGitArgs(args).length && loadConfig({ repoRoot: repoRoot || cwd }).git?.mode === 'local') {
+    return env;
+  }
   if (shouldInjectGitHubAuth({ cwd, args, env })) {
     env = buildProxyEnvironment({ ...proxyOptions, env, cwd });
   }

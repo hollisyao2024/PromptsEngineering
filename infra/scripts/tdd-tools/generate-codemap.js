@@ -187,7 +187,7 @@ function getSessionFiles(exec = execSync, options = {}) {
     return null;
   }
   try {
-    const baseRef = resolveSessionBaseRef(exec, baseBranch);
+    const baseRef = options.local ? `refs/heads/${baseBranch}` : resolveSessionBaseRef(exec, baseBranch);
     const output = exec(`git diff ${baseRef}...HEAD --name-only`, {
       cwd: ROOT,
       encoding: 'utf8',
@@ -475,7 +475,7 @@ function main() {
     allFiles.push(...collectFiles(fullDir, options));
   }
 
-  const sessionFiles = scope === 'session' ? getSessionFiles(execSync, { baseBranch: config.baseBranch }) : null;
+  const sessionFiles = scope === 'session' ? getSessionFiles(execSync, { baseBranch: config.baseBranch, local: config.git?.mode === 'local' }) : null;
   const { files, changed } = selectFilesForScope({ scope, allFiles, sessionFiles });
 
   // 生成内容
