@@ -283,7 +283,7 @@ function getDiffByFile(baseRef) {
 }
 
 function analyzeReviewGate(options = {}) {
-  const baseRef      = resolveBaseRef(options.baseBranch);
+  const baseRef      = options.baseRef || resolveBaseRef(options.baseBranch);
   const changedFiles = getChangedFiles(baseRef);
   const renamedOnly  = isRenamedOnly(baseRef);
   const result       = classifyChanges({

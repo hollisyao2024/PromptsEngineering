@@ -146,6 +146,7 @@ function buildQaVerificationReceipt({
   branch,
   baseSha,
   headSha,
+  local = false,
   verifiedAt = new Date().toISOString(),
   qaVerdict,
   noModuleReason,
@@ -163,6 +164,7 @@ function buildQaVerificationReceipt({
     head_sha: assertSha(headSha, 'HEAD_SHA'),
     verified_at: assertNonEmpty(verifiedAt, 'VERIFIED_AT'),
   };
+  if (local) receipt.git_mode = 'local';
   if (isPresent(qaVerdict)) receipt.qa_verdict = assertQaVerdict(qaVerdict);
   if (isPresent(noModuleReason)) receipt.no_module_reason = assertNonEmpty(noModuleReason, 'NO_MODULE_REASON');
   const summary = normalizeBusinessSummary(business);
@@ -209,6 +211,7 @@ function writeQaVerificationReceipt(config, mainRoot, worktreePath, receipt) {
     branch: receipt && receipt.branch,
     baseSha: receipt && receipt.base_sha,
     headSha: receipt && receipt.head_sha,
+    local: receipt?.git_mode === 'local',
     verifiedAt: receipt && receipt.verified_at,
     qaVerdict: receipt && receipt.qa_verdict,
     noModuleReason: receipt && receipt.no_module_reason,
@@ -268,10 +271,13 @@ function validateQaVerificationReceipt(receipt, current = {}) {
   if (receipt.branch !== current.branch) mismatches.push('BRANCH');
   if (receipt.base_sha !== current.baseSha) mismatches.push('BASE_SHA');
   if (receipt.head_sha !== current.headSha) mismatches.push('HEAD_SHA');
-  if (current.prBaseRef !== current.baseBranch) mismatches.push('PR_BASE_BRANCH');
-  if (current.prHeadRef !== current.branch) mismatches.push('PR_HEAD_BRANCH');
-  if (current.prBaseSha !== receipt.base_sha) mismatches.push('PR_BASE_SHA');
-  if (current.prHeadSha !== receipt.head_sha) mismatches.push('PR_HEAD_SHA');
+  if ((receipt.git_mode || 'remote') !== (current.local ? 'local' : 'remote')) mismatches.push('GIT_MODE');
+  if (!current.local) {
+    if (current.prBaseRef !== current.baseBranch) mismatches.push('PR_BASE_BRANCH');
+    if (current.prHeadRef !== current.branch) mismatches.push('PR_HEAD_BRANCH');
+    if (current.prBaseSha !== receipt.base_sha) mismatches.push('PR_BASE_SHA');
+    if (current.prHeadSha !== receipt.head_sha) mismatches.push('PR_HEAD_SHA');
+  }
   if (mismatches.length > 0) throw staleReceipt(mismatches);
   return receipt;
 }
@@ -285,6 +291,7 @@ function validateMergedPrReceipt(receipt, pr, current = {}) {
     throw error;
   }
   const mismatches = [];
+  if (receipt.git_mode && receipt.git_mode !== 'remote') mismatches.push('GIT_MODE');
   if (receipt.schema_version !== RECEIPT_SCHEMA_VERSION) mismatches.push('SCHEMA_VERSION');
   if (receipt.verdict !== 'passed') mismatches.push('VERDICT');
   if (receipt.base_branch !== current.baseBranch) mismatches.push('BASE_BRANCH');

@@ -447,6 +447,7 @@ function hasUncommittedChanges(cwd) {
 
 function getBaseRef(mainRoot, config) {
   const baseBranch = config.baseBranch || 'main';
+  if (config.git?.mode === 'local') return `refs/heads/${baseBranch}`;
   const originRef = `origin/${baseBranch}`;
   if (remoteRefExists(mainRoot, originRef)) return originRef;
   if (branchExists(mainRoot, baseBranch)) return baseBranch;
@@ -486,6 +487,13 @@ function getRequiredRemoteBase(mainRoot, config) {
     baseFreshness: 'VERIFIED',
     fetchStatus: 'OK',
   };
+}
+
+function getLocalBase(mainRoot, config) {
+  const baseRef = getBaseRef(mainRoot, config);
+  const baseCommit = resolveCommit(mainRoot, baseRef);
+  if (!baseCommit) throw new Error(`Local delivery requires a committed base branch: ${baseRef}`);
+  return { baseRef, baseCommit, baseSource: 'local-base', baseFreshness: 'VERIFIED', fetchStatus: 'SKIPPED' };
 }
 
 function getSkippedBase(mainRoot, config) {
@@ -1486,7 +1494,9 @@ function adoptDesktopWorktree(context) {
 
   const fetchSkipped = shouldSkipFetch(cli);
   let base;
-  if (fetchSkipped) {
+  if (config.git?.mode === 'local') {
+    base = getLocalBase(mainRoot, config);
+  } else if (fetchSkipped) {
     base = getSkippedBase(mainRoot, config);
   } else {
     try {
@@ -1501,7 +1511,7 @@ function adoptDesktopWorktree(context) {
     base = getRequiredRemoteBase(mainRoot, config);
   }
   const baseLabel = base.baseRef.replace(/^refs\/remotes\//u, '').replace(/^refs\/heads\//u, '');
-  const remote = getRemoteBranch(mainRoot, branch);
+  const remote = config.git?.mode === 'local' ? null : getRemoteBranch(mainRoot, branch);
   if (remote) throw Object.assign(remoteBranchConflictError(branch, remote), details);
   assertNoConflictingRecovery(config, mainRoot, cli, branch);
 
@@ -1728,7 +1738,9 @@ function createOrResumeWorktree(options = {}) {
   // retain their intentional no-network fast path.
   const fetchSkipped = shouldSkipFetch(cli) && !cli.resumeRemote;
   let base;
-  if (fetchSkipped) {
+  if (config.git?.mode === 'local') {
+    base = getLocalBase(mainRoot, config);
+  } else if (fetchSkipped) {
     base = getSkippedBase(mainRoot, config);
   } else {
     try {
@@ -1742,7 +1754,7 @@ function createOrResumeWorktree(options = {}) {
     base = getRequiredRemoteBase(mainRoot, config);
   }
   ({ baseRef } = base);
-  const remote = getRemoteBranch(mainRoot, branch);
+  const remote = config.git?.mode === 'local' ? null : getRemoteBranch(mainRoot, branch);
   const localBranchExists = branchExists(mainRoot, branch);
   if (remote && !localBranchExists && !cli.resumeRemote) {
     throw remoteBranchConflictError(branch, remote);

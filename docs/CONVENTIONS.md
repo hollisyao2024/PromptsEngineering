@@ -102,6 +102,8 @@ PRD ↔ ARCH 追溯检查默认读取 `docs/PRD.md` 和 `docs/prd-modules/<domai
 
 ## 5. Worktree 生命周期
 
+主 worktree 的 `agent.config.json` 可显式设置 `"git": { "mode": "local" }`。已有首个提交的配置主干是该项目的交付基线。此模式关闭项目任务远端登记，worktree 创建、TDD 同步与 QA 使用本地分支引用。`tdd push` 保留本地提交及审查，`qa verify` 运行现有门禁并签发本地回执，`qa merge` 核对模式、分支、主干和功能提交后快进本地主干。本地合并限于快进，版本递增、发布日志和标签在独立发布步骤处理。提交使用本地 Git 身份；远端访问故障不会触发模式切换。`template sync` 仍通过匿名 HTTPS 拉取官方模板。
+
 创建/恢复入口：
 
 ```bash

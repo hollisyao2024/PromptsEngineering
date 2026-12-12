@@ -365,15 +365,16 @@ async function ensurePullRequest({ branch, baseBranch, reviewDecision, backend, 
 async function main() {
   let branch = '';
   try {
-    loadProjectGitHubToken({ repoRoot });
     const cliArgs = parseCliArgs(process.argv.slice(2));
     const scopeLabel = cliArgs.scope === 'project' ? 'project（项目模式）' : 'session（会话模式）';
     branch = getCurrentBranch();
     const mainRoot = getMainRepoRoot(repoRoot);
     const lifecycleConfig = loadConfig({ repoRoot: mainRoot });
+    const local = lifecycleConfig.git?.mode === 'local';
+    if (!local) loadProjectGitHubToken({ repoRoot });
     const baseBranch = lifecycleConfig.baseBranch || 'main';
     const reviewBaseBranch = cliArgs.baseBranch || baseBranch;
-    console.log(`\x1b[36m/tdd push 作用域：${scopeLabel}。本次仅操作当前分支与对应 PR。\x1b[0m`);
+    console.log(`\x1b[36m/tdd push 作用域：${scopeLabel}。本次操作当前分支。\x1b[0m`);
     if (isMainBranch(branch, baseBranch)) {
       throw new Error(`当前位于主干分支 ${branch}，禁止执行 /tdd push。请先切换到 feature/* 或 fix/* 分支。`);
     }
@@ -385,9 +386,16 @@ async function main() {
     });
     const reviewDecision = analyzeReviewGate({
       baseBranch: reviewBaseBranch,
+      baseRef: local ? `refs/heads/${baseBranch}` : undefined,
       branchName: branch,
     });
     reviewDecision.modelReview = loadRecordedModelReview();
+
+    if (local) {
+      printReviewDecision(reviewDecision);
+      console.log(`STATUS=${cliArgs.dryRun ? 'DRY_RUN' : 'OK'}\nPUSH_STATUS=LOCAL_ONLY\nNEXT_ACTION=pnpm agent -- qa plan`);
+      return;
+    }
 
     if (cliArgs.dryRun) {
       console.log('\x1b[33m[DRY RUN] /tdd push 预览：\x1b[0m');

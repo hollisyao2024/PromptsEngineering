@@ -116,8 +116,9 @@ function defaultRunGit(args, cwd) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
-function resolveBase(cwd, baseBranch, runGit) {
-  for (const ref of [`origin/${baseBranch}`, baseBranch]) {
+function resolveBase(cwd, baseBranch, runGit, local) {
+  const refs = local ? [`refs/heads/${baseBranch}`] : [`origin/${baseBranch}`, baseBranch];
+  for (const ref of refs) {
     try {
       return runGit(['merge-base', 'HEAD', ref], cwd).trim();
     } catch {
@@ -127,8 +128,8 @@ function resolveBase(cwd, baseBranch, runGit) {
   throw new Error(`cannot resolve merge-base with origin/${baseBranch} or ${baseBranch}`);
 }
 
-function collectChanges({ cwd, baseBranch, docSize, runGit = defaultRunGit }) {
-  const base = resolveBase(cwd, baseBranch, runGit);
+function collectChanges({ cwd, baseBranch, docSize, local = false, runGit = defaultRunGit }) {
+  const base = resolveBase(cwd, baseBranch, runGit, local);
   const pathspecs = [...docSize.changelogFiles, `${docSize.deploymentsDir}/`];
   const changes = new Map();
   const nameStatus = runGit(['diff', '--name-status', '--no-renames', base, '--', ...pathspecs], cwd);
@@ -166,7 +167,7 @@ function main() {
   }
   let changes;
   try {
-    changes = collectChanges({ cwd: repoRoot, baseBranch: config.baseBranch || 'main', docSize });
+    changes = collectChanges({ cwd: repoRoot, baseBranch: config.baseBranch || 'main', local: config.git?.mode === 'local', docSize });
   } catch (error) {
     console.error(`STATUS=BLOCKED\nSUMMARY=${error.message}\nNEXT_ACTION=确认配置主干引用存在后重跑`);
     process.exit(1);

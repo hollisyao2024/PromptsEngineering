@@ -2,6 +2,7 @@
   "_configNotice": "Project overrides belong in agent.config.json. If this file is the template example under infra/templates/agent/, it is template-owned and may be overwritten by template updates; if initialized as agent.config.json, edit it for project customization.",
   "projectName": "portable-agent-template",
   "baseBranch": "main",
+  "git": { "mode": "remote" },
   "packageManager": "pnpm",
   "containerDirs": {
     "worktrees": "../worktrees",
