@@ -18,6 +18,7 @@ function register(domain, verbs, effects, reason, suffix = []) {
 }
 
 register('task', 'inspect', 'read', '只读主工作区配置和任务摘要，不执行恢复或授权');
+register('task', 'scan', 'read', '只读本地证据，不领取任务或触发验证');
 register('task', 'paths|context', 'read', '解析路径或读取指定任务的胶囊');
 register('task', 'start|finish|cancel|takeover', 'local remote', '写任务及可选远端登记，收尾可删除状态');
 register('task', 'checkpoint|extend|transition', 'local', '加锁写入任务历史');
