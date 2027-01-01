@@ -393,7 +393,8 @@ function detectRecursiveCall(stackValue, key) {
   return { recursive: stack.includes(key), stack: [...stack, key] };
 }
 
-function main() {
+function main(authority) {
+  if (!require('../shared/autonomy-policy').guardExecution('ops', authority)) return;
   const argv = process.argv.slice(2);
   const cli = parseCliArgs(argv);
   const action = String(cli.action || '').toLowerCase();
@@ -636,6 +637,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  main,
   collectPositionals,
   commandForAction,
   detectRecursiveCall,

@@ -1766,6 +1766,7 @@ function printHelp() {
   console.log(`Usage:
   node infra/scripts/agent-runner/agent-task.js inspect [--json] [--task <id>] (read-only; does not grant permission)
   node infra/scripts/agent-runner/agent-task.js scan [--json] (read-only; does not run suites)
+  node infra/scripts/agent-runner/agent-task.js plan-action --task <id> [--action <name>] [--target <env>] [--json]
   node infra/scripts/agent-runner/agent-task.js paths [--task <id>] (read-only; does not evaluate permissions)
   node infra/scripts/agent-runner/agent-task.js context --task <id> [--max-bytes <bytes>] [--include <path#Lx-Ly>]...
   node infra/scripts/agent-runner/agent-task.js start --task <id> --desc <goal> [--phase <phase>] [--type <type>] [--acceptance <criterion>] --step <safe-step> [--verify-step <effect-step>]
@@ -1814,6 +1815,13 @@ function printResumeState(state, statePath) {
 
 function main(argv = process.argv.slice(2)) {
   const rawArgv = argv[0] === '--' ? argv.slice(1) : argv;
+  if (process.env.XIRANG_AUTONOMOUS !== undefined && !['inspect', 'scan', 'plan-action'].includes(rawArgv[0])) {
+    console.error('STATUS=BLOCKED\nAUTONOMY_BLOCKED=HOST_REQUIRED\nNEXT_ACTION=Use a trusted supervisor.');
+    return 1;
+  }
+  if (rawArgv[0] === 'plan-action' && !rawArgv.some(arg => arg === '--help' || arg === '-h')) {
+    return require('./autonomy-action').runPlanAction(rawArgv.slice(1));
+  }
   if (rawArgv[0] === 'scan' && !rawArgv.some(arg => arg === '--help' || arg === '-h')) {
     return require('./autonomy-scan').runScan(rawArgv.slice(1), { safeTaskId, readTaskState, listTaskStates });
   }

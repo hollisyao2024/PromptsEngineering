@@ -247,6 +247,12 @@ budget 的 maxConcurrent、maxTasks、maxMinutes、maxCalls、maxCostMicros 只�
 
 key 按本机项目、规则、对象和原因去重。observedRevision、evidenceId、sourceRefs 供后续重新定位，不代表认领权或执行权限。所有条目均须在采取行动前复读。命令不执行项目测试、不联网、不创建目录、不写状态或修复工作区。解析失败为 BLOCKED，不输出部分候选。
 
+### 自主动作预检
+
+`pnpm agent -- task plan-action --task <id> [--action <name>] [--target <env>] [--json]` 从任务绑定的工作区预检。可选 inspect、scan、push、merge、deploy、verify-environment。后两项必须指定 test、staging 或 production。缺省在 TDD 预览 push，QA 预览 merge，其余阶段预览 inspect。输出 effects、reasons 和预算。未连接可信宿主时返回 BLOCKED，不发出授权。未知参数和无法确认的脚本同样阻断。
+
+息壤源 ADR-043 规定执行前复核。项目、用户、宿主、任务四方逐项取交集。XIRANG_AUTONOMOUS 只用于限制无人值守入口，不能授权。宿主必须隔离手动命令，使用已验证的执行器、不可被任务替换的授权来源和固定脚本。预检不代替 QA、合并或环境门禁。
+
 ### 客户端与服务端快捷命令
 
 用户快捷命令与模板稳定入口如下；执行命令从模板默认配置与目标项目稀疏 `agent.config.json` 的合并结果读取，项目可在任意叶级覆盖：
