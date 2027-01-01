@@ -179,20 +179,65 @@ function createLocalRunner(options) {
     } catch (error) { detach(); return outcome('UNAVAILABLE', error.coordinationReason || 'HOST_UNAVAILABLE'); }
   }
 
+  let pauseConfirmed = false;
+  let controlRevision = 0;
   function control(value) {
     if (closed) return outcome('STOPPED');
-    if (value) detach();
+    controlRevision++;
+    // Freeze this handle even if the global pause cannot be confirmed.
+    // Another handle can only be fenced by the shared host and supervisor.
+    if (value) {
+      paused = true;
+      pauseConfirmed = false;
+      detach();
+    }
     let result;
     try {
       const ctx = context();
       result = ctx.config.autonomy.mode === 'observe' ? outcome(value ? 'PAUSED' : 'READY')
         : budget.control(value ? 'pause' : 'resume');
-      if (['READY', 'PAUSED'].includes(result.status)) paused = value;
+      if (value && result.status === 'PAUSED') pauseConfirmed = true;
+      if (!value && result.status === 'READY') paused = pauseConfirmed = false;
     } catch { result = outcome('UNAVAILABLE', 'CONTROL_UNAVAILABLE'); }
     return result;
   }
 
-  return { start, online: () => listening, once: () => round({ manual: true }),
+  function frozen() {
+    const policy = context().config.autonomy;
+    const state = policy.mode === 'observe'
+      ? { status: 'PAUSED', active: 0, revision: 'observe' } : budget.pauseSnapshot();
+    if (!paused || !pauseConfirmed || listening || state?.status !== 'PAUSED'
+        || !Number.isSafeInteger(state.active) || state.active < 0
+        || typeof state.revision !== 'string' || !state.revision) stop('UNCONFIRMED_PAUSE');
+    return state;
+  }
+
+  // This is a point-in-time observation. Never settle an operation, kill a
+  // process or promote the task to accepted merely because its watcher stopped.
+  function shutdownStatus() {
+    const unknown = reason => outcome('VERIFY_REQUIRED', reason, { active: null });
+    if (!paused || !pauseConfirmed || listening) return unknown('UNCONFIRMED_PAUSE');
+    try {
+      const revision = controlRevision;
+      const before = frozen();
+      if (active || before.active) return outcome('DRAINING', 'WORK_PENDING',
+        { active: Math.max(Number(active), before.active) });
+      const challenge = randomUUID();
+      const confirmation = authority.confirmDrained?.(Object.freeze({ projectId, challenge }));
+      if (confirmation?.projectId !== projectId || confirmation.challenge !== challenge
+          || confirmation.intakeFrozen !== true || confirmation.workersIdle !== true
+          || confirmation.effectsVerified !== true) return unknown('INDEPENDENT_CHECK_REQUIRED');
+      // The independent readback is outside the budget lock. Check the current
+      // host and policy again in case a supervisor resumed in the meantime.
+      const after = frozen();
+      if (active || after.active || revision !== controlRevision || before.revision !== after.revision) {
+        return unknown('STATE_CHANGED');
+      }
+      return outcome('DRAINED', 'IDLE_CONFIRMED', { active: 0 });
+    } catch { return unknown('UNVERIFIED_STATE'); }
+  }
+
+  return { start, shutdownStatus, online: () => listening, once: () => round({ manual: true }),
     recover: taskId => round({ taskId }), pause: () => control(true), releasePause: () => control(false),
     stop() { closed = true; detach(); return outcome('STOPPED'); } };
 }

@@ -1,5 +1,7 @@
 # TDD-PROGRAMMING-EXPERT Playbook
 
+接收自主任务时按 [自主执行与恢复](AUTONOMY.md) 核对单项授权与验收。先复现再修复，用原断言和消费者回归复验。暂停时保留工作区、运行命令和证据，由宿主查 shutdownStatus，未决写入先查证。
+
 > 角色定义、输入输出与 DoD 见 `/AgentRoles/TDD-PROGRAMMING-EXPERT.md`。
 > **路径基准**：本文件中所有相对路径以 `repo/`（Git 主 worktree 根）为基准；详见 `/docs/CONVENTIONS.md` §路径与仓库拓扑。
 

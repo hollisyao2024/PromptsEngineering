@@ -1,5 +1,7 @@
 # OPS-ENGINEERING-EXPERT Playbook
 
+停用自主执行先冻结唤醒、认领和远端入口，再按 [自主执行与恢复](AUTONOMY.md) 查 shutdownStatus。保留未知回执，按同一操作核对目标、版本、健康和业务观测。停宿主不会撤销已提交的动作，线上回退另走项目授权。
+
 > 角色定义、输入输出与 DoD 见 `/AgentRoles/OPS-ENGINEERING-EXPERT.md`。
 > **路径基准**：本文件中所有相对路径以 `repo/`（Git 主 worktree 根）为基准；详见 `/docs/CONVENTIONS.md` §路径与仓库拓扑。
 

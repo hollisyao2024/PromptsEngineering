@@ -171,7 +171,20 @@ function createBudget(host) {
     return { status: 'VERIFY_REQUIRED', id: ticket.id };
   }
 
-  return { control, reserve, perform, recover: id => settle(id, true), backoff };
+  // Count every outstanding reservation on this shared host, including
+  // previous processes. Use the same strict lock, without committing changes.
+  function pauseSnapshot() {
+    return execute(() => {
+      if (host.allowControl?.('inspect') !== true) stop('CONTROL_DENIED');
+      return transaction(ledger => ({
+        status: ledger.paused ? 'PAUSED' : 'READY',
+        active: ledger.entries.filter(e => e.ended === null).length,
+        revision: digest(ledger),
+      }));
+    });
+  }
+
+  return { control, reserve, perform, recover: id => settle(id, true), backoff, pauseSnapshot };
 }
 
 module.exports = { createBudget };
