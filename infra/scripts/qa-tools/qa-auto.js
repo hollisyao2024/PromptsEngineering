@@ -9,7 +9,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { runtimeContext, readTaskState, checkpointTask, safeTaskId } = require('../agent-runner/agent-task');
-const { orderedStepEvidence } = require('../shared/task-evidence');
+const { restoreCycle, verifyLog } = require('./qa-auto-history');
 const { assertTestCommandScope } = require('../agent-runner/test-command-scope');
 const { acquireLock } = require('../worktree-tools/worktree-core');
 const { createWindowsSpawnInvocation } = require('../shared/toolchain-env');
@@ -100,9 +100,10 @@ function agentProtocol(options) {
 
 // All selected suites rerun after a repair. Exit 124/125/126/127, signals and
 // startup errors require diagnosis; only ordinary test failures enter repair.
-async function runCycle(target, execute) {
-  let repairs = 0;
-  let generated = await execute('generate', null, 0);
+async function runCycle(target, execute, history = {}) {
+  let repairs = history.repairs ?? 0;
+  if (!Number.isSafeInteger(repairs) || repairs < 0) throw new Error('invalid QA repair history');
+  let generated = history.generated ? { exitCode: 0 } : await execute('generate', null, 0);
   const unknown = result => result.unknown || result.exitCode === null;
   if (unknown(generated)) return { status: 'VERIFY_REQUIRED', repairs };
   if (generated.exitCode !== 0) return { status: 'BLOCKED', repairs };
@@ -128,7 +129,7 @@ function validateBinding(context, state, stepId) {
     || state.task_type !== 'mutation'
     || state.steps.some(step => ['blocked', 'verify_required'].includes(step.status))) throw new Error('task binding/recovery requires verification in its linked worktree');
   const step = state.steps.find(item => item.id === stepId);
-  if (!step || step.replay !== 'verify_first' || !['pending', 'running'].includes(step.status)) throw new Error('select an incomplete verify_first step');
+  if (!step || step.awaiting_user || step.replay !== 'verify_first' || !['pending', 'running'].includes(step.status)) throw new Error('select an incomplete verify_first step');
 }
 
 function checkSpecs(root, specs) {
@@ -151,19 +152,27 @@ async function executeConfigured(options, context, target) {
   const removeSignals = installSignalHandlers(controller);
   const digest = hash(JSON.stringify(context.config.qa.auto));
   const evidenceDir = path.join(context.runsRoot, options.taskId, 'evidence');
+  let outstanding = false;
   const record = (status, evidence, nextAction, failure = {}) => checkpointTask({ ...context, taskId: options.taskId,
     stepId: options.stepId, status, evidence: [evidence], nextAction, ...failure });
   try {
-    const prior = orderedStepEvidence(read()).filter(line => line.startsWith('QA_AUTO_EVENT='));
-    if (prior.length && JSON.parse(prior.at(-1).slice(14)).status === 'started') throw new Error('previous command outcome is unknown; verify before replay');
+    const state = read();
+    validateBinding(context, state, options.stepId);
+    const binding = { scope: options.scope, task_id: options.taskId, step_id: options.stepId,
+      config_digest: digest, specs_digest: specifications };
+    const history = restoreCycle(state, binding, ref => verifyLog(evidenceDir, ref));
+
     fs.mkdirSync(evidenceDir, { recursive: true });
     if (fs.lstatSync(evidenceDir).isSymbolicLink() || !fs.statSync(evidenceDir).isDirectory()) throw new Error('evidence directory must be a real directory');
-    const logs = [];
+    const logs = [...history.logs];
     const result = await runCycle(target, async (stage, suite, round) => {
       if (controller.interrupted) return { exitCode: null, unknown: true };
       if (hash(JSON.stringify(runtimeContext(context.worktree).config.qa.auto)) !== digest) throw new Error('qa.auto configuration drift; re-plan before continuing');
+      if (specDigest() !== specifications) throw new Error('specification drift; re-plan before continuing');
+      const snapshot = read();
+      validateBinding(context, snapshot, options.stepId);
       const argv = stage === 'test' ? suite.command : target.driver;
-      assertTestCommandScope(argv, read());
+      assertTestCommandScope(argv, snapshot);
       const logName = `qa-auto-${crypto.randomUUID()}.log`;
       const logPath = path.join(evidenceDir, logName);
       const fd = fs.openSync(logPath, 'wx');
@@ -172,6 +181,7 @@ async function executeConfigured(options, context, target) {
       let observed;
       try {
         record('running', `QA_AUTO_EVENT=${JSON.stringify({ ...entry, status: 'started' })}`, '命令结果未知时先核验，不重放');
+        outstanding = true;
         const invocation = createWindowsSpawnInvocation(argv[0], argv.slice(1), { shell: false, env: process.env });
         observed = await runCommand({ command: invocation.bin, args: invocation.args, shell: invocation.options.shell,
           cwd: context.worktree, env: { ...process.env, XIRANG_QA_AUTO_STAGE: stage,
@@ -188,20 +198,20 @@ async function executeConfigured(options, context, target) {
       record(unknown ? 'verify_required' : 'running', `QA_AUTO_EVENT=${JSON.stringify({ ...entry, status: unknown ? 'unknown' : 'completed', exit_code: exitCode, evidence, head_sha: head.stdout.trim() })}`,
         unknown ? '核实命令及外部副作用后通过task恢复，不自动重放' : '继续所选范围测试闭环',
         unknown ? { failureKind: 'unknown_result', executionState: 'unknown' } : {});
+      outstanding = unknown;
       console.log(`COMMAND=${stage}|${entry.name}|${exitCode}|${evidence}`);
       if (specDigest() !== specifications) throw new Error('specifications changed during execution; return to PRD/QA before continuing');
       return { exitCode, unknown };
-    });
+    }, history);
     record(result.status === 'VERIFY_REQUIRED' ? 'verify_required' : result.status === 'TESTS_PASSED' ? 'running' : 'blocked',
-      `QA_AUTO_RESULT=${JSON.stringify({ ...result, scope: options.scope, config_digest: digest, logs })}`,
+      `QA_AUTO_RESULT=${JSON.stringify({ ...result, ...binding, logs })}`,
       result.status === 'TESTS_PASSED' ? '完成最终提交、绑定TEST_SCOPE_RESULT、适用qa run及qa verify；尚未签发QA回执' : '诊断失败/核实副作用，保留日志与原测试；不要盲重试');
     console.log(`STATUS=${result.status === 'TESTS_PASSED' ? 'PENDING' : 'BLOCKED'}\nTEST_RESULT=${result.status}\nREPAIRS=${result.repairs}\nSUMMARY=所选测试执行结束；QA验收独立判定\nNEXT_ACTION=读取任务证据，完成最终HEAD的QA验证`);
     return result.status === 'TESTS_PASSED' ? 0 : 1;
   } catch (error) {
     // An exception after the start marker is an unknown result, not permission
     // to replay. Keep recovery in the same task state even on logging failures.
-    const events = orderedStepEvidence(read()).filter(line => line.startsWith('QA_AUTO_EVENT='));
-    if (events.length && JSON.parse(events.at(-1).slice(14)).status === 'started') {
+    if (outstanding || error.code === 'QA_AUTO_UNKNOWN') {
       record('verify_required', 'QA_AUTO_ERROR=命令启动后结果未完整记录', '先核实日志和外部副作用，再恢复task；禁止盲重放',
         { failureKind: 'unknown_result', executionState: 'unknown' });
     } else if (read().status === 'running') {
