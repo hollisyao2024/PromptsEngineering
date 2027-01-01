@@ -50,7 +50,7 @@ function foregroundTasks(states) {
     && !summarizeTask(s).blockers.length).map(s => s.task_id));
 }
 
-function pollSignals({ cwd, events = [], manual = false, now = Date.now(), authority }) {
+function pollSignals({ cwd, events = [], manual = false, now = Date.now(), authority, preview = false, expectedKey }) {
   const result = (status, data = {}) => ({ version: 1, status, authorized: false, acceptance: 'UNVERIFIED', ...data });
   try {
     if (!Number.isSafeInteger(now) || now < 0 || !Array.isArray(events) || typeof manual !== 'boolean') stop('INVALID_SIGNAL');
@@ -83,7 +83,7 @@ function pollSignals({ cwd, events = [], manual = false, now = Date.now(), autho
       checkScan(fresh, authority);
     };
     live();
-    return withIndex(ctx, 'signals', (cursor, publish) => {
+    const visit = (cursor, publish) => {
       const trigger = wake(cursor);
       if (!trigger) return result('IDLE');
       const current = snapshot();
@@ -110,6 +110,12 @@ function pollSignals({ cwd, events = [], manual = false, now = Date.now(), autho
           taskId: r.ruleId === 'task' ? r.subject : owners.get(r.key) || associated };
       });
       const next = rows.find((r, i) => !pending[i].taskId && ['missing_evidence', 'deviation'].includes(r.classification));
+      // A budget reservation belongs to one exact candidate. The preview
+      // does not acquire a lock and never establishes ownership or authority.
+      const offered = !users.size && policy.actions.includes('claim') ? next?.key ?? null : null;
+      if (preview) return result('READY', { trigger, key: offered, revision: current.observedRevision });
+      if (expectedKey !== undefined && expectedKey !== offered) stop('CANDIDATE_STALE');
+      let generation;
       let status = 'OBSERVED';
       let taskId = null;
       if (users.size) {
@@ -127,13 +133,15 @@ function pollSignals({ cwd, events = [], manual = false, now = Date.now(), autho
             || owner.autonomy_claim.evidence_id !== next.evidenceId) stop('CANDIDATE_STALE');
         pending.find(r => r.key === next.key).taskId = taskId;
         status = outcome.status;
+        generation = outcome.generation;
       }
       live();
       const revision = current.observedRevision;
       publish({ revision, lastSuccess: now, pending, inputDigest: digest([revision, pending]) });
-      return result(status, { trigger, taskId, key: status === 'CLAIMED' ? next.key : null,
+      return result(status, { trigger, taskId, generation, key: status === 'CLAIMED' ? next.key : null,
         revision, changed, count: pending.length });
-    });
+    };
+    return preview ? visit(readIndex(ctx, 'signals')) : withIndex(ctx, 'signals', visit);
   } catch (error) {
     return result('BLOCKED', { reason: error.coordinationReason || 'SIGNAL_UNAVAILABLE' });
   }
