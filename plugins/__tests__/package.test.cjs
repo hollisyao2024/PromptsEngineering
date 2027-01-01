@@ -26,6 +26,15 @@ test('both marketplaces resolve the same plugin and preserve manual installation
   assert.equal(manifest.extensions['com.openai'].requires_local_executor,true);
   assert.equal(manifest.extensions['com.openai'].onboardingSkill,'./skills/xirang-setup/SKILL.md');
 });
+function extractFixture(f,unpacked) {
+  if(process.platform==='win32'){
+    const command=path.join(process.env.SystemRoot || 'C:\\Windows','System32','tar.exe');
+    const native=spawnSync(command,['-xf',f.output,'-C',unpacked],{encoding:'utf8',windowsHide:true});
+    assert.equal(native.status,0,native.stderr);
+    return;
+  }
+  const unzip=spawnSync('unzip',['-q',f.output,'-d',unpacked],{encoding:'utf8'});assert.equal(unzip.status,0,unzip.stderr);
+}
 test('ZIP is self-contained and executable after unpacking without its source repository',t=>{
   const f=fixture(t);fs.writeFileSync(path.join(f.plugin,'.env.local'),'PRIVATE_TEST_SENTINEL=secret');
   fs.mkdirSync(path.join(f.plugin,'node_modules'));fs.writeFileSync(path.join(f.plugin,'node_modules/leak'),'secret');
@@ -37,9 +46,7 @@ test('ZIP is self-contained and executable after unpacking without its source re
   assert.ok(report.files.includes('PRIVACY.md'), 'the archive must carry the privacy policy its manifest declares');
   assert.ok(!report.files.some(p=>/\.env|node_modules/u.test(p)));
   const unpacked=path.join(f.root,'unpacked');fs.mkdirSync(unpacked);
-  const unzip=process.platform==='win32'
-    ? spawnSync(path.join(process.env.SystemRoot || 'C:\\Windows','System32','tar.exe'),['-xf',f.output,'-C',unpacked],{encoding:'utf8',windowsHide:true})
-    : spawnSync('unzip',['-q',f.output,'-d',unpacked],{encoding:'utf8'});assert.equal(unzip.status,0,unzip.stderr);
+  extractFixture(f,unpacked);
   assert.deepEqual(collectFiles(unpacked),report.files);
   // Keep the independent expected set outside the packer's allowlist.
   const expected=['xirang-setup','xirang-task','xirang-resume','xirang-deliver','xirang-triage','xirang-verify','xirang-eval'];
