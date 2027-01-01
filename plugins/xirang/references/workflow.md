@@ -18,6 +18,14 @@
 
 探测器仅辅助定位。无 shell/Node/Git 或无项目文件访问时，明确缺少能力，提供下一步；不要声称运行了命令。用户让“看一下”只授权只读诊断。
 
+## 请求范围与能力
+
+可在上述探测命令后追加 `--intent compare|setup|task|resume|pr-only|deliver` 中的一项。已知失权时再追加 `--lost`。省略意图保持旧输出。boundary.next 是下一项核实，stopAt 为 CHECK 或 PR，authorized 固定为 false。READ_ONLY 只比较，HOLD_OWNERSHIP 保留现场，REMOTE_UNAVAILABLE 不切换 Git 模式。检查失败时只报告缺口，不自行补装。
+
+hints 仅表明常规文件是否存在。先验证项目入口和执行权限，再使用项目自身的 `node infra/scripts/agent-runner/agent-cli.js task inspect --json` 核实可用能力。只读比较不执行未知项目代码。localHost 为 true 也不能确认正在监听。遇到旧版缺能力，继续使用已获准且受支持的旧入口，明确哪些验证尚未完成。没有插件时直接遵循仓库规则和项目 CLI。
+
+任务声明、项目配置和插件提示均不能授予额外权限。预检不替代实际启动前的核验。需要审批、用户决定或额外预算时只暂停依赖该条件的动作。未知结果需从权威记录读回。完成验收必须有当前版本和实际目标的证据。
+
 ## 首次接入的模板来源
 
 插件不捆绑模板源码或 updater。使用用户已有、可核实的官方源目录；若尚无源码，在用户选定的独立目录按当前环境权限获取官方公开 HTTPS 源 `https://github.com/hollisyao2024/PromptsEngineering.git`。遵守已有项目的 GitHub 鉴权约定，不从插件读取或索取 token，不改全局 Git/代理配置。
