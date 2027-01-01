@@ -344,6 +344,12 @@ IDLE 表示未到期且没有有效变化。YIELDED 表示优先处理现有用�
 
 task finish 对有关任务复查主干、目标树、分支清理及适用的远端引用，收尾前生成 DELIVERY_SUMMARY。摘要只包括哈希标识、提交、计数和状态，保留任务级与仓库级判定的区别。autonomy.evidence.retainDays 缺省 0，只随本次结果输出。正值时写入容器 artifacts/delivery-summaries，按 expiresAt 判断有效性，下次启用留存的导出回收本目录内已到期且内容摘要相符的文件。没有后台自动删除服务。
 
+### 外部交付查证
+
+受信宿主调用自主 ship 或 cd 时只支持 test、staging。需 deploy、verify-environment、ops.deployEnabled、适用的 rollbackGuard 与固定入口 `node deploy.cjs {source_args}`。项目须实现精确 --sha、按 AGENT_OPERATION_ID 去重、独立的只读状态、版本、健康和关键业务路径观测。宿主确认目标身份、预期业务摘要、权限与计量。缺少任一能力不开放。旧手动入口不变。
+
+同一任务仅承载一个自主部署意图。INTENT 后只允许查证，禁止重发。WAITING_REVIEW 仅表示已提交，WAITING_RELEASE 仅表示已审核，VERIFY_REQUIRED 表示结果待核实。只有当前目标的操作、部署引用、版本、健康和业务路径都核对通过才记录 VERIFIED。缺少凭据或部署登记时先按原部署治理处理，不能依据脚本退出码宣布已发布。详见息壤源 ADR-056。
+
 ### 客户端与服务端快捷命令
 
 用户快捷命令与模板稳定入口如下；执行命令从模板默认配置与目标项目稀疏 `agent.config.json` 的合并结果读取，项目可在任意叶级覆盖：

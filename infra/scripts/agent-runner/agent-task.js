@@ -152,6 +152,7 @@ function validateState(inputState, expectedTaskId) {
     throw new Error('invalid task state: remote binding must be an object');
   }
   if (state.delivery !== undefined) require('../shared/delivery-ledger').validateDelivery(state.delivery, expectedTaskId);
+  if (state.external !== undefined) require('../shared/external-record').validateRecord(state.external, expectedTaskId);
   if (!TASK_STATUSES.has(state.status)) {
     throw new Error(`invalid task state: unsupported status ${state.status}`);
   }
@@ -887,6 +888,7 @@ function runMutationCompletionGuard(state, dependencies = {}) {
 function completionBlockers(state) {
   const blockers = [];
   if (state.delivery && !require('../shared/delivery-ledger').complete(state)) blockers.push('delivery');
+  if (state.external && require('../shared/external-record').validateRecord(state.external, state.task_id) !== 'VERIFIED') blockers.push('external');
   for (const step of state.steps) {
     if (step.status !== 'done') blockers.push(step.id);
     else if (!step.evidence.length) blockers.push(`${step.id}:evidence`);

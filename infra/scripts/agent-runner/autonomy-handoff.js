@@ -53,6 +53,10 @@ function validateAccess(cwd, p, authority, stage) {
     && step?.status === 'running' && step.replay === 'verify_first'
     && core.isSamePath(ctx.root, state.project_root) && state.task_id === p.taskId
     && p.branch !== ctx.config.baseBranch && p.projectId === originId(ctx.root), 'CONTEXT');
+  if (state.external) {
+    check(require('../shared/external-record').validateRecord(state.external, state.task_id) === 'VERIFIED'
+      && p.verified.some(a => a.id === state.external.operationId), 'UNKNOWN_ACTION');
+  }
   if (state.delivery) {
     for (const event of validateDelivery(state.delivery, p.taskId).values()) {
       check(event.status === 'VERIFIED' && p.verified.some(a => a.id === event.id), 'UNKNOWN_ACTION');

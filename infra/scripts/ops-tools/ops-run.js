@@ -479,6 +479,15 @@ function main(authority) {
   }
 
   const rawCommand = commandForAction(config, cli, action, env, commandTarget, platform);
+  if (authority !== undefined && (action === 'ship' || action === 'cd')) {
+    const status = require('./autonomy-release').release({ cwd: repoRoot, config, action, env, rawCommand, authority, argv });
+    console.log('EXTERNAL_STATUS=' + status);
+    if (status !== 'VERIFIED') {
+      console.error('STATUS=BLOCKED\nSUMMARY=External delivery not verified\nNEXT_ACTION=Recheck the recorded operation and target.');
+      process.exitCode = 1;
+    } else console.log('STATUS=OK\nSUMMARY=Deployment and business path verified\nNEXT_ACTION=Check remaining acceptance.');
+    return;
+  }
   if (!rawCommand) {
     const dimensions = [platform, commandTarget, env].filter(Boolean);
     const suffix = dimensions.length > 0 ? `:${dimensions.join(':')}` : '';
