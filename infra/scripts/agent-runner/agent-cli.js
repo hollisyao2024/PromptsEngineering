@@ -153,7 +153,7 @@ function printHelp() {
 Core commands:
   test --file <test-file> -- <runner> [args]
   task <paths|context|inspect|scan|plan-action|start|checkpoint|exec|resume|extend|transition|finish|cancel>
-  task inspect [--json] [--task <id>]  read local capabilities without changing state
+  task inspect [--json] [--task <id> [--evidence]]  read local capabilities without changing state
   task scan [--json]                   list local findings without running project commands
   task plan-action --task <id> [--action <name>] [--target <env>] [--json]  preview effects without granting access
   worktree <new|list|resume|bootstrap|remove|cancel|audit>

@@ -284,6 +284,14 @@ key 按本机项目、规则、对象和原因去重。observedRevision、eviden
 
 只有获准的隔离宿主可以把唯一结果交给 `qa-feature-driver.js` 的 runFeature。提供 Map 形式的驱动注册表，按名查找 prepare、operate、cleanup。跨进程项目条目另传 repoRoot 和原始 phrase。操作前复读，operate 回传 found 和实际 value，清理须明确返回 true。VERIFIED 只证明该观察点，保留原有 JUnit 与 QA 门禁。更换设备、环境或产物后重新验证。
 
+### 按验收项查证据
+
+在任务绑定的工作区运行 `pnpm agent -- task inspect --task <id> --evidence --json`。外层 status 描述查询本身，evidence.status 单独描述证据。顶层 acceptance 保持 UNVERIFIED，不签发 QA 回执。任务每条验收文字要明确列出适用的原子 AC 编号。无法关联时返回 UNBOUND_ACCEPTANCE。需要指定包体的任务在验收中写 `artifact-sha256=<摘要>`，本地查询无独立产物读取器时保留 ARTIFACT_REQUIRED。
+
+业务证据复用 qa run 生成的报告副本。每个声明端须有对应的 AC 和已登记 TC 证据，保留套件、从零开始的用例位置、平台、观察结果、提交、规格、配置、执行时间、环境及报告摘要。若已有明确 AC，不能挪用到另一个 AC。旧报告无相应绑定则待重验。人工结果需独立回执。该接口只核对本机报告，无法证明设备身份、生产验收或已发布。
+
+任务测试日志在检查时按最新有序 TEST_SCOPE_DECISION 和后续 TEST_SCOPE_RESULT 复算摘要。严格检查目前识别 Node 测试运行器的完整计数，缺失、空跑、跳过和未知格式不能作为自动通过依据。旧手动门禁的测试运行器支持范围不变。结果指向当前任务的短期证据，结项后无法依赖已清理的文件。
+
 ### 客户端与服务端快捷命令
 
 用户快捷命令与模板稳定入口如下；执行命令从模板默认配置与目标项目稀疏 `agent.config.json` 的合并结果读取，项目可在任意叶级覆盖：

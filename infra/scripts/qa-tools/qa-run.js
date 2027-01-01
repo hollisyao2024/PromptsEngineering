@@ -277,6 +277,8 @@ async function runBusinessSuites({
       requiredPriorities: business.requiredPriorities,
       rounds: laterRounds.map((observations, index) => ({ run: index + 2, suites: observations.map(suiteRecord) })),
     });
+    // Additive metadata for assertion-level inspection; never backfill older evidence.
+    results.binding = require('./qa-assertion-evidence').businessBinding(analysis.spec);
     const reportCopies = {};
     for (const { suite, report, evaluated } of firstRound) {
       if (evaluated.report) reportCopies[suite.name] = report.bytes;

@@ -1764,7 +1764,7 @@ function runRemoteCli(argv, context) {
 
 function printHelp() {
   console.log(`Usage:
-  node infra/scripts/agent-runner/agent-task.js inspect [--json] [--task <id>] (read-only; does not grant permission)
+  node infra/scripts/agent-runner/agent-task.js inspect [--json] [--task <id> [--evidence]] (read-only; does not grant permission)
   node infra/scripts/agent-runner/agent-task.js scan [--json] (read-only; does not run suites)
   node infra/scripts/agent-runner/agent-task.js plan-action --task <id> [--action <name>] [--target <env>] [--json]
   node infra/scripts/agent-runner/agent-task.js paths [--task <id>] (read-only; does not evaluate permissions)
