@@ -255,6 +255,12 @@ key 按本机项目、规则、对象和原因去重。observedRevision、eviden
 
 task inspect 的 capabilities.claim 与 isolatedResume 表示命令可用。宿主按 ADR-047 的隔离接口独立确认权限和在途活动。标记 XIRANG_AUTONOMOUS 的 CLI 不能直接写入。任一返回的 authorized 都是 false，CLAIMED、OBSERVED 或 RESUMED 均不证明验收，下一动作仍须单独验证。
 
+### 本机执行器
+
+手动单次只读检查沿用 task scan。task inspect 的 capabilities.localHost 表示模板提供 Node 适配器，continuous 为 false 表示查询无法确认常驻运行。安装模板不启动监听。受信宿主显式创建 createLocalRunner 后可调用 once、start、pause、releasePause、stop 及指定诊断任务的 recover。暂停后恢复需重新 start。只有进程存活且监听正常时才能接收事件。
+
+项目预先登记身份与允许的事件源。execute 需独立提供实时授权、隔离、预算和按需诊断执行器。只观察不写游标。文件或外部反馈不能指定待执行命令。RECORDED 仅表示本轮诊断已返回并核对，任务验收另判。接口见息壤源 ADR-051。
+
 ### 宿主预算与暂停
 
 受信宿主在新动作前按项目、前后台和总量核算最近一小时的预留和实测消耗。项目上限来自 autonomy.budget 和实时授权的交集。前台优先，暂停、过载或退避时不启动新后台工作。已有命令自然结束，耗时超出预留会减少后续可用额度。缺少可靠计费上限或独立计量时只允许不计费的本地动作。
