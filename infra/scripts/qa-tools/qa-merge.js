@@ -1761,7 +1761,7 @@ async function main(authority) {
     if (!resumedMerge || authority !== undefined) {
       const { runtimeContext } = require('../agent-runner/agent-task');
       const { enforceRemoteClaim, formatRemoteLines, remoteNextAction } = require('../agent-runner/task-remote');
-      const remoteClaim = enforceRemoteClaim({ context: runtimeContext(repoRoot) });
+      const remoteClaim = enforceRemoteClaim({ context: runtimeContext(repoRoot), autonomous: authority !== undefined, taskId: authority?.taskId });
       const remoteLines = formatRemoteLines(remoteClaim);
       if (remoteClaim.blocked) {
         console.log('STATUS=BLOCKED');

@@ -141,7 +141,7 @@ function beginDelivery(authority, kind, cwd, branch, baseBranch, git, mode) {
   const tree = git(['rev-parse', 'HEAD^{tree}']);
   const allow = () => {
     const plan = planAction({ taskId: ctx.taskId, cwd, kind, args }, authority.readScopes);
-    return plan.allowed && plan.revision === head;
+    return plan.revision === head && require('../agent-runner/autonomy-ownership').executionAllowed(plan, cwd, authority);
   };
   if (!allow()) throw Error('DELIVERY_DENIED');
   const binding = { mode, head, tree, branch, baseBranch };

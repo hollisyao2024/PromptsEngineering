@@ -9,6 +9,7 @@ const { decide } = require('../shared/autonomy-policy');
 const { resolveRuntimePath } = require('../shared/config');
 const { isSamePath, getCurrentBranch } = require('../worktree-tools/worktree-core');
 const task = require('./agent-task');
+const { coordinated, requireOwner } = require('./autonomy-ownership');
 
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const validKey = key => typeof key === 'string' && /^[a-f0-9]{64}$/u.test(key);
@@ -29,22 +30,24 @@ function context(cwd) {
     branch: getCurrentBranch(ctx.root), projectId: digest(['local', ctx.root]) };
 }
 
-function checkPolicy(ctx, action, taskId, stepId, reference, authority) {
+function checkPolicy(ctx, action, taskId, stepId, reference, authority, state) {
   const project = ctx.config.autonomy;
   const manual = authority === undefined && process.env.XIRANG_AUTONOMOUS === undefined;
   // Manual isolated recovery narrows an existing command. New claims additionally
   // require explicit project opt-in. The unattended entry always needs live grants.
   if (manual && action === 'resume') return;
-  if (ctx.config.git.mode !== 'local' && ctx.config.task?.remote?.enabled) stop('REMOTE_COORDINATION_REQUIRED');
+  const shared = coordinated(ctx.config, state);
+  if (manual && shared) stop('REMOTE_COORDINATION_REQUIRED');
   if (!project?.enabled || project.mode !== 'execute' || !project.actions.includes(action)
       || !project.targets.includes('local') || !project.budget.maxTasks || !project.budget.maxConcurrent
       || !project.budget.maxMinutes) stop('PROJECT_SCOPE');
   if (manual) return;
   if (typeof authority?.readScopes !== 'function') stop('HOST_REQUIRED');
-  const intentId = digest([ctx.projectId, taskId, stepId, action, reference, project]);
-  const intent = { projectId: ctx.projectId, taskId, stepId, intentId, effects: [action], target: 'local' };
+  const intentId = digest([ctx.projectId, taskId, stepId, action, reference, project, ctx.config.task?.remote]);
+  const intent = { projectId: ctx.projectId, taskId, stepId, intentId, effects: shared ? [action, 'coordinate'] : [action], target: 'local' };
   const verdict = decide(intent, project, authority.readScopes(structuredClone(intent)));
   if (!verdict.allowed) stop(verdict.reasons[0]);
+  if (shared) requireOwner(ctx, state || { task_id: taskId }, authority, action, action === 'claim');
 }
 
 function observe(cwd, key, authority) {
@@ -79,6 +82,7 @@ function claimCandidate(cwd, key, authority) {
         const second = observe(cwd, key, authority);
         if (!second.row || second.row.evidenceId !== row.evidenceId
             || digest(second.ctx.config.autonomy) !== digest(ctx.config.autonomy)
+            || digest(second.ctx.config.task?.remote || {}) !== digest(ctx.config.task?.remote || {})
             || second.ctx.lockDir !== ctx.lockDir || second.ctx.runsRoot !== ctx.runsRoot) stop('CANDIDATE_STALE');
         return { key, project_id: ctx.projectId, revision: row.observedRevision,
           evidence_id: row.evidenceId, generation: 1, pid: process.pid };
@@ -116,7 +120,7 @@ function resumeIsolated(cwd, taskId, authority) {
       if (blockers.includes('WAIT_FOR_USER')) stop('WAIT_FOR_USER');
       if (blockers.includes('policy_denied')) stop('POLICY_DENIED');
       if (blockers.length || state.status !== 'running') stop('RESOLVE_BLOCKER');
-      checkPolicy(current, 'resume', id, state.current_step || 'finish', digest(state), authority);
+      checkPolicy(current, 'resume', id, state.current_step || 'finish', digest(state), authority, state);
     };
     allowed(ctx, prior);
     const state = task.resumeTask({ ...ctx, taskId: id, isolate(current) {
@@ -174,4 +178,9 @@ function runCoordination(argv) {
   return out.status === 'BLOCKED' ? 1 : 0;
 }
 
-module.exports = { claimCandidate, resumeIsolated, runCoordination };
+function checkDiagnosis(cwd, state, authority) {
+  const ctx = context(cwd);
+  if (coordinated(ctx.config, state)) checkPolicy(ctx, 'diagnose', state.task_id, state.current_step, digest(state), authority, state);
+}
+
+module.exports = { claimCandidate, resumeIsolated, runCoordination, checkDiagnosis };

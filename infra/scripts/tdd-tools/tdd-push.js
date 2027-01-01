@@ -428,7 +428,7 @@ async function main(authority) {
       const { enforceRemoteClaim, formatRemoteLines, remoteNextAction } = require('../agent-runner/task-remote');
       const remoteClaim = enforceRemoteClaim({
         context: runtimeContext(repoRoot),
-        refresh: { state: 'review', branch },
+        autonomous: authority !== undefined, taskId: authority?.taskId, refresh: { state: 'review', branch },
       });
       formatRemoteLines(remoteClaim).forEach((line) => console.log(line));
       if (remoteClaim.blocked) {
