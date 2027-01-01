@@ -175,7 +175,7 @@ test('TC-QAUTO-003 TC-QAUTO-005 TC-QAUTO-006 CLI records a real closed loop in i
       assert.match(concurrent.stderr, /lock/i);
       assert.equal(readTaskState({ runsRoot: context.runsRoot, taskId: 'auto' }).steps[0].evidence.length, state.steps[0].evidence.length);
     } finally { release(); }
-    // A hung driver must stop without executing tests or attempting repair.
+    // The drift must be detected even when the previous run succeeded.
     fs.writeFileSync(path.join(wt, 'driver.cjs'), 'setInterval(()=>{},1000);');
     c.timeoutSeconds = 1;
     fs.writeFileSync(path.join(wt, 'agent.config.json'), JSON.stringify({ qa: { auto: c } }));
@@ -187,15 +187,42 @@ test('TC-QAUTO-003 TC-QAUTO-005 TC-QAUTO-006 CLI records a real closed loop in i
     assert.equal(changed.status, 'blocked');
     assert.equal(changed.evidence.filter(line => line.startsWith('QA_AUTO_EVENT=')).length, events.length * 2);
 
-    // Keep a separate fresh task so this fixture really starts the hanging driver.
-    const timeoutTask = 'hung';
-    createTask({ ...runtimeContext(wt), taskId: timeoutTask, goal: 'timeout fixture', taskType: 'mutation', phase: 'tdd',
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('TC-QAUTO-005 hung driver in an independent project stops before any tests or replay', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-auto-timeout-'));
+  const main = path.join(root, 'repo');
+  const wt = path.join(root, 'worktrees', 'auto');
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) if (key.startsWith('GIT_') || key.startsWith('AGENT_') || key === 'NODE_TEST_CONTEXT') delete env[key];
+  const script = path.resolve(__dirname, '../qa-auto.js');
+  try {
+    fs.mkdirSync(main);
+    function git(...args) {
+      const result = spawnSync('git', ['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', ...args],
+        { cwd: main, env, encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr);
+    }
+    git('init', '-b', 'main');
+    fs.writeFileSync(path.join(main, 'SPEC.md'), 'The public value must equal 2.');
+    git('add', 'SPEC.md');
+    git('commit', '-m', 'fixture');
+    git('worktree', 'add', '-b', 'feature/auto', wt);
+    const c = config({ driver: [process.execPath, 'driver.cjs'], timeoutSeconds: 1 });
+    c.targets.project.tests[0].command[0] = process.execPath;
+    fs.writeFileSync(path.join(wt, 'driver.cjs'), 'setInterval(()=>{},1000);');
+    fs.writeFileSync(path.join(wt, 'agent.config.json'), JSON.stringify({ qa: { auto: c } }));
+    const context = runtimeContext(wt);
+    createTask({ ...context, taskId: 'auto', goal: 'timeout fixture', taskType: 'mutation', phase: 'tdd',
       acceptanceCriteria: ['value=2'], steps: [{ title: 'timeout', replay: 'verify_first' }] });
-    const timeout = spawnSync(process.execPath, [script, '--project', '--task', timeoutTask, '--step', 'S1'], { cwd: wt, env, encoding: 'utf8', timeout: 15000 });
+    const timeout = spawnSync(process.execPath, [script, '--project', '--task', 'auto', '--step', 'S1'], { cwd: wt, env, encoding: 'utf8', timeout: 15000 });
     assert.equal(timeout.status, 1, timeout.stdout + timeout.stderr);
     assert.match(timeout.stdout, /TEST_RESULT=VERIFY_REQUIRED/);
-    assert.equal(readTaskState({ runsRoot: context.runsRoot, taskId: timeoutTask }).steps[0].status, 'verify_required');
-    const replay = spawnSync(process.execPath, [script, '--project', '--task', timeoutTask, '--step', 'S1'], { cwd: wt, env, encoding: 'utf8', timeout: 10000 });
+    assert.match(timeout.stdout, /COMMAND=generate/);
+    assert.doesNotMatch(timeout.stdout, /COMMAND=(?:test|repair)/);
+    assert.equal(readTaskState({ runsRoot: context.runsRoot, taskId: 'auto' }).steps[0].status, 'verify_required');
+    const replay = spawnSync(process.execPath, [script, '--project', '--task', 'auto', '--step', 'S1'], { cwd: wt, env, encoding: 'utf8', timeout: 10000 });
     assert.equal(replay.status, 1);
     assert.match(replay.stderr, /binding\/recovery/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
