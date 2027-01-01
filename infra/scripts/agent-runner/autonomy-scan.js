@@ -121,7 +121,10 @@ function scan(args, api, cwd = process.cwd()) {
     const head = () => localGit(root, ['rev-parse', '--verify', 'HEAD^{commit}']);
     const observedRevision = head();
     const projectId = digest(['local', ctx.root]);
-    const { add, list } = observations(projectId, observedRevision);
+    // The registry already scopes task IDs by origin. Paths differ across clones.
+    const shared = ctx.config.git?.mode !== 'local' && ctx.config.task?.remote?.enabled
+      && ctx.config.autonomy?.actions?.includes('coordinate');
+    const { add, list } = observations(shared ? 'refs/xirang/task/v1' : projectId, observedRevision);
     reason = 'INVALID_TASK_STATE';
     const states = readLocalTasks(ctx, undefined, api);
     collectTasks(states, add);

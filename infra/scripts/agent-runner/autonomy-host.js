@@ -29,7 +29,7 @@ function createLocalRunner(options) {
     if (!policy.enabled || authority?.allowWake?.(projectId) !== true) stop('WAKE_DENIED');
     if (policy.mode === 'execute' && (typeof budget?.perform !== 'function'
         || typeof budget.control !== 'function' || typeof authority.readScopes !== 'function')) stop('HOST_REQUIRED');
-    const current = digest([ctx.tmp, policy, ctx.config.git, ctx.config.baseBranch]);
+    const current = digest([ctx.tmp, policy, ctx.config.git, ctx.config.task?.remote, ctx.config.baseBranch]);
     if (boundPolicy && current !== boundPolicy) stop('POLICY_CHANGED');
     boundPolicy = current;
     return ctx;
@@ -66,6 +66,7 @@ function createLocalRunner(options) {
         || state.task_type !== 'diagnose' || state.status !== 'running' || summarizeTask(state).blockers.length) {
       stop('UNVERIFIED_TASK');
     }
+    require('./autonomy-claim').checkDiagnosis(cwd, state, authority);
     return claim;
   }
 

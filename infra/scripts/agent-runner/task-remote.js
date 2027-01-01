@@ -365,7 +365,8 @@ function writeFailure(written, { taskId, cfg, blocked }) {
 // 生命周期入口
 
 /** task start：无登记或登记已结束时以 CAS 领取；他机活跃持有时冲突（enforce 阻断）。 */
-function registerTaskStart({ git, cfg, taskId, identity, branch = '', phase = '', now = Date.now() }) {
+function registerTaskStart({ git, cfg, taskId, identity, branch = '', phase = '', now = Date.now(), autonomous = false }) {
+  if (autonomous && (!cfg.enabled || cfg.mode !== 'enforce')) return makeResult('DENIED', { taskId, cfg, blocked: true });
   taskRemoteRef(taskId);
   const read = fetchAndRead(git, cfg, taskId);
   if (!read.ok) return makeResult('UNKNOWN', { taskId, cfg, blocked: blockedByMode(cfg), detail: read.error });
@@ -378,6 +379,8 @@ function registerTaskStart({ git, cfg, taskId, identity, branch = '', phase = ''
   const current = read.record;
   if (current && ACTIVE_STATES.has(current.state)) {
     const stale = isStale(current, cfg, now);
+    // Reusing a machine ID across two clones must not mint another executor.
+    if (autonomous) return makeResult('CONFLICT', { taskId, cfg, blocked: true, record: current, stale });
     if (current.holder.machineId === identity.machineId) {
       return makeResult('ALREADY_HOLDER', { taskId, cfg, blocked: false, record: current, stale });
     }
@@ -517,7 +520,12 @@ function holderMatches(record, binding, identity) {
  * 推送/合并前断言本机仍是持有者。失权（被夺取、epoch 变化、登记被结束或损坏）在任何 mode 下都阻断；
  * 未绑定或远端不可读按 mode 决定。refresh 时以 CAS 刷新心跳（可更新 state/branch/phase），不提升 epoch。
  */
-function assertRemoteHolder({ git, cfg, taskId, binding, identity, now = Date.now(), refresh = null }) {
+function assertRemoteHolder({ git, cfg, taskId, binding, identity, now = Date.now(), refresh = null, autonomous = false }) {
+  const started = Date.now();
+  if (autonomous && (!cfg.enabled || cfg.mode !== 'enforce' || cfg.remote !== 'origin'
+      || binding?.ref !== taskRemoteRef(taskId) || binding?.remote !== cfg.remote || !Number.isSafeInteger(binding?.epoch))) {
+    return makeResult('INVALID_BINDING', { taskId, cfg, blocked: true });
+  }
   if (binding === null || binding === undefined) {
     return makeResult('UNREGISTERED', {
       taskId, cfg, blocked: blockedByMode(cfg), detail: 'local task has no remote registration; run task takeover to register it',
@@ -538,6 +546,13 @@ function assertRemoteHolder({ git, cfg, taskId, binding, identity, now = Date.no
     return lost(current, `remote holder/epoch changed (local epoch ${bound.epoch}, remote epoch ${current.epoch})`);
   }
   if (!ACTIVE_STATES.has(current.state)) return lost(current, `remote registration is already ${current.state}`);
+  if (autonomous) {
+    // Include time spent fetching. Expiry never confers takeover rights.
+    const elapsed = now - Date.parse(current.heartbeatAt);
+    const ttl = Math.min(cfg.ttlSeconds, current.ttlSeconds) * 1000;
+    if (!Number.isSafeInteger(ttl) || !Number.isSafeInteger(elapsed) || elapsed < 0
+        || elapsed + Math.max(0, Date.now() - started) >= ttl) return lost(current, 'heartbeat expired or clock mismatch');
+  }
   if (!refresh) return makeResult('OK', { taskId, cfg, blocked: false, record: current, stale: isStale(current, cfg, now) });
   if (refresh.skipIfUnchanged
     && (!refresh.branch || safeText(refresh.branch) === current.branch)
@@ -561,7 +576,7 @@ function assertRemoteHolder({ git, cfg, taskId, binding, identity, now = Date.no
   // 被拒：重读确认是否仍归本机（例如同机并发心跳），否则视为失权。
   const reread = fetchAndRead(git, cfg, taskId);
   if (!reread.ok) return makeResult('UNKNOWN', { taskId, cfg, blocked: blockedByMode(cfg), detail: reread.error });
-  if (reread.record && holderMatches(reread.record, bound, identity) && ACTIVE_STATES.has(reread.record.state)) {
+  if (!autonomous && reread.record && holderMatches(reread.record, bound, identity) && ACTIVE_STATES.has(reread.record.state)) {
     return makeResult('OK', { taskId, cfg, blocked: false, record: reread.record, stale: false });
   }
   return lost(reread.record, 'remote registration changed during heartbeat');
@@ -698,11 +713,12 @@ function samePath(left, right) {
  * 按当前 worktree 或分支精确匹配本地任务并断言远端持有者；不回退到项目内任意任务。
  * context 取自 agent-task 的 runtimeContext：{config, runsRoot, projectRoot, worktree, branch}。
  */
-function enforceRemoteClaim({ context, listStates, gitFactory, identity, now = Date.now(), refresh = null } = {}) {
+function enforceRemoteClaim({ context, listStates, gitFactory, identity, now = Date.now(), refresh = null, autonomous = false, taskId } = {}) {
   const ctx = context || {};
   const cfg = resolveRemoteConfig(ctx.config);
   if (!cfg.enabled) return { status: 'DISABLED', blocked: false };
   if (cfg.error) return { status: 'CONFIG_ERROR', blocked: true, detail: cfg.error };
+  if (autonomous && cfg.mode !== 'enforce') return { status: 'DENIED', blocked: true };
 
   let states;
   try {
@@ -730,6 +746,9 @@ function enforceRemoteClaim({ context, listStates, gitFactory, identity, now = D
     };
   }
   const state = matches[0];
+  if (autonomous && (cfg.mode !== 'enforce' || (taskId && taskId !== state.task_id))) {
+    return { status: 'TASK_MISMATCH', blocked: true };
+  }
 
   let who = identity;
   if (!who) {
@@ -741,7 +760,7 @@ function enforceRemoteClaim({ context, listStates, gitFactory, identity, now = D
   }
   const git = (gitFactory || ((root) => createGitRunner({ repoRoot: root, cwd: root })))(ctx.worktree);
   return {
-    ...assertRemoteHolder({ git, cfg, taskId: state.task_id, binding: state.remote || null, identity: who, now, refresh }),
+    ...assertRemoteHolder({ git, cfg, taskId: state.task_id, binding: state.remote || null, identity: who, now, refresh, autonomous }),
     taskId: state.task_id,
   };
 }

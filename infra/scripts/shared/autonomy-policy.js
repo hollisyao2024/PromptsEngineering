@@ -158,6 +158,11 @@ function planAction({ taskId, cwd = process.cwd(), kind, args }, readScopes) {
     if (digest(effective) !== digest(ctx.config)) return denied(reason);
     reason = 'UNKNOWN_EFFECTS';
     const route = resolveInvocation(kind, args, effective, root);
+    if (!readOnly && require('../agent-runner/autonomy-ownership').coordinated(effective, state)) {
+      if (!state.remote || effective.git?.mode === 'local' || !effective.task?.remote?.enabled
+          || effective.task.remote.mode !== 'enforce' || effective.task.remote.remote !== 'origin') return denied('REMOTE_COORDINATION_REQUIRED');
+      route.effects.push('coordinate');
+    }
     const projectId = digest(['local', ctx.root]);
     const stepId = state.current_step;
     const intentId = digest([projectId, taskId, stepId, phase, state.plan_revision, state.constraints,
@@ -180,7 +185,8 @@ function guardExecution(kind, authority, cwd = process.cwd(), args = process.arg
   if (authority === undefined && process.env.XIRANG_AUTONOMOUS === undefined) return true;
   const status = typeof authority?.readScopes === 'function'
     ? planAction({ taskId: authority.taskId, cwd, kind, args }, authority.readScopes) : denied('HOST_REQUIRED');
-  if (status.allowed) return true;
+  if (require('../agent-runner/autonomy-ownership').executionAllowed(status, cwd, authority)) return true;
+  if (status.allowed) status.summary = 'REMOTE_COORDINATION_REQUIRED';
   console.error('STATUS=BLOCKED\nAUTONOMY_BLOCKED=' + status.summary + '\nNEXT_ACTION=' + status.nextAction);
   process.exitCode = 1;
   return false;

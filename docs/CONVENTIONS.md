@@ -237,7 +237,7 @@ pnpm agent -- qa run
 
 `pnpm agent -- task inspect [--json] [--task <id>]` 只读列出本机已有任务、待验收数量、缺证数量、阻塞类型和项目声明。需要单个 JSON 文档时直接运行 `node infra/scripts/agent-runner/agent-cli.js task inspect --json`，避免包管理器自身的输出。协议 version 为 1，status 为 OK 或 BLOCKED，失败退出码非零，reason 指出参数、配置、任务缺失或状态错误。sideEffects 为 NONE，authorized 为 false，acceptance 为 UNVERIFIED。空列表不代表验收通过。pendingAcceptance 与 missingEvidence 分别统计未标记完成和无证据条目的验收项，证据内容另行验证。
 
-项目可在主工作区 agent.config.json 中稀疏声明 autonomy。默认 enabled 为 false，mode 为 observe，也可声明 execute。signals.changes 与 signals.intervalMinutes 描述希望接收的变化和巡检间隔，间隔为 1 至 525600 分钟。actions 与 targets 默认为空，仅能填写已登记的名称。动作可选 inspect、scan、claim、resume、diagnose、test、repair、commit、push、pr、merge、tag、cleanup、deploy、verify-environment。目标可选 local、test、staging、production。声明不证明相应命令已实现或获准。
+项目可在主工作区 agent.config.json 中稀疏声明 autonomy。默认 enabled 为 false，mode 为 observe，也可声明 execute。signals.changes 与 signals.intervalMinutes 描述希望接收的变化和巡检间隔，间隔为 1 至 525600 分钟。actions 与 targets 默认为空，仅能填写已登记的名称。动作可选 inspect、scan、claim、coordinate、resume、diagnose、test、repair、commit、push、pr、merge、tag、cleanup、deploy、verify-environment。目标可选 local、test、staging、production。声明不证明相应命令已实现或获准。
 
 budget 的 maxConcurrent、maxTasks、maxMinutes、maxCalls、maxCostMicros 只接受非负安全整数，零表示不分配相应额度。evidence.retainDays 取 0 至 36500，默认不做额外长期留存。配置声明不自动启动调度、修改既有门禁或批准外部调用。探测不执行驱动、连接远端、写入状态、创建锁或触发恢复。capabilities 表示本地已识别的配置与能力，真实执行还要验证目标、授权和运行环境。
 
@@ -249,7 +249,9 @@ key 按本机项目、规则、对象和原因去重。observedRevision、eviden
 
 ### 单机认领和隔离恢复
 
-在干净的主工作区根目录使用 `pnpm agent -- task claim --candidate <key> [--json]`。key 来自本机 task scan。显式手动认领要求项目已开启 autonomy、mode 为 execute，允许 claim、local，且有并发、任务数和时长额度。已有任务只返回 OBSERVED。新候选只登记本地 diagnose 任务，使用 claim- 加完整键作为任务 ID。CLAIMED 只证明登记，项目写入、工作区创建和外部操作均未获授权。待人工决定、待外部结果和过期候选不可新建。需要远端登记的模式暂不开放此入口。
+在干净的主工作区根目录使用 `pnpm agent -- task claim --candidate <key> [--json]`。key 来自本机 task scan。显式手动认领要求项目已开启 autonomy、mode 为 execute，允许 claim、local，且有并发、任务数和时长额度。已有任务只返回 OBSERVED。新候选只登记本地 diagnose 任务，使用 claim- 加完整键作为任务 ID。CLAIMED 只证明登记，项目写入、工作区创建和外部操作均未获授权。待人工决定、待外部结果和过期候选不可新建。需要远端登记的模式不开放手动 claim。
+
+自主执行另需项目明确允许 coordinate、task.remote 为 enforce、唯一且读写一致的 origin 以及宿主独立核实的共享额度。按 ADR-054，由隔离宿主调用，两个克隆对同一问题使用相同的登记键。恢复、诊断及交付写入前重读。过期、时钟异常、网络分区、代次变化或 warn 时停止，不自动接管。手动命令原有语义不变。
 
 使用 `pnpm agent -- task resume --task <id> --isolated [--json]` 只恢复目标，不与 --auto 合用，不执行全仓清理。与手动 resume 一样，已中断的 safe 回到 pending，verify_first 进入 verify_required。等待用户、策略拒绝、锁归属不清、进程仍运行或执行标记未解除时停止。旧任务缺少执行者记录时先人工核实，保留原手动入口。执行器被中止后，.executing- 标记可能仍在，须核验相关进程、子进程和外部结果，禁止按时间自动清除。
 

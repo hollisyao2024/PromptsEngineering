@@ -1529,6 +1529,7 @@ function startTaskWithRemote(options) {
       ...options,
       registerRemote: (draft) => {
         result = session.remote.registerTaskStart({
+          autonomous: Boolean(options.claimSource),
           git: session.git,
           cfg: session.cfg,
           taskId,
