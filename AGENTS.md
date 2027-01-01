@@ -67,7 +67,6 @@
 治理文档只使用模块化结构：总纲负责索引，`docs/{prd|arch|task|qa}-modules/module-list.md` 维护模块清单，各功能域在独立目录维护详情。
 
 ## 本地 Git 交付
-
 项目在主 worktree 的 `agent.config.json` 设置 `"git": { "mode": "local" }` 后，先在本地建立配置主干的首个提交，并配置 Git 提交身份。继续使用 worktree、TDD、QA 和 finish 入口。worktree 和 QA 以本地主干为准，`tdd push` 仅提交本地分支，`qa merge` 快进到 QA 核验的固定提交。主干验收核对本地 SHA、清理状态和 finish 结果，远端提交与 PR 字段记为不适用。模板同步仍从官方源下载。默认 `remote` 模式继续执行远端门禁。
 
 ## Worktree-First
@@ -174,7 +173,6 @@ pnpm agent -- finish
 - 回灌息壤模板是显式操作：`pnpm agent -- template backfill`，无 `<source>` 参数，目标固定为官方息壤源 `main`。命令匿名 required fetch 官方 `main`、固定 SHA，在容器 `cache/xirang/backfill-source/repo` 的可重建克隆中用其自身的 `task start` 与 `worktree new` 创建新任务 worktree，并把 template-owned 差异复制进去；随后在输出的 `NEXT_CWD` 中按息壤源自身的 `tdd sync → tdd push → qa plan → qa verify → qa merge` 合并到官方 `main`。不得写入本地模板源旧分支，不得回灌项目配置、规则、业务脚本或 generated 文件。
 
 ## 全仓扫描
-
 跨目录且完整性影响正确性时，Discovery 与 Editing 必须分离，细则见 `docs/CONVENTIONS.md` §全仓扫描。
 
 ## 稳定命令入口

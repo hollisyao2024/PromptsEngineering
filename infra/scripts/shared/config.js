@@ -248,17 +248,40 @@ function loadConfig(options = {}) {
     defaults = deepMerge(defaults, { paths: require('../../../tooling/xirang/paths').derivePaths(architecture) });
   }
   let project = readJsonIfExists(localPath);
+  let policyRoot = repoRoot;
   // Use the primary checkout's delivery policy throughout a linked worktree.
   const gitMarker = path.join(repoRoot, '.git');
   if (fs.existsSync(gitMarker) && fs.statSync(gitMarker).isFile()) {
-    const primary = readJsonIfExists(path.join(getMainRepoRoot(repoRoot), 'agent.config.json'));
+    policyRoot = getMainRepoRoot(repoRoot);
+    const primary = readJsonIfExists(path.join(policyRoot, 'agent.config.json'));
     if (primary.git?.mode === 'local' && !fs.existsSync(localPath)) project = primary;
-    project = { ...project, git: primary.git ?? defaults.git };
+    // Both declarations come from the primary checkout. A feature branch cannot
+    // grant itself more capabilities or change its own delivery mode.
+    project = { ...project, git: primary.git ?? defaults.git,
+      autonomy: primary.autonomy };
   }
   const config = deepMerge(
     deepMerge(deepMerge(defaults, project), envOverrides(options.env || process.env)),
     cliOverrides(cli)
   );
+  // A sparse checkout used by an unrelated legacy tool needs no autonomous
+  // runtime. When inspecting or overriding policy, validate the primary defaults
+  // separately from the worktree that supplied this copy of the script.
+  if (project.autonomy !== undefined || options.primaryPolicy || policyRoot !== repoRoot) {
+    const file = path.resolve(policyRoot, 'infra/templates/agent/config.example.json');
+    const candidate = file === DEFAULTS_PATH ? DEFAULT_CONFIG : readJsonIfExists(file);
+    const policy = candidate.autonomy ?? DEFAULT_CONFIG.autonomy;
+    if (policy !== undefined || project.autonomy !== undefined) {
+      const { validateAutonomy } = require('./autonomy-config');
+      // An older primary project has no approved autonomous defaults yet.
+      if (candidate.autonomy === undefined && (policy?.enabled || policy?.actions?.length || policy?.targets?.length)) {
+        throw new Error('Untrusted autonomy defaults');
+      }
+      const declared = project.autonomy;
+      config.autonomy = validateAutonomy(declared === undefined ? policy
+        : isPlainObject(declared) ? deepMerge(policy, declared) : declared);
+    }
+  }
   if (config.git !== undefined && (!isPlainObject(config.git)
       || !['remote', 'local'].includes(config.git.mode))) {
     throw new Error('git.mode must be remote or local');

@@ -4,6 +4,26 @@
   "baseBranch": "main",
   "git": { "mode": "remote" },
   "packageManager": "pnpm",
+  "autonomy": {
+    "enabled": false,
+    "mode": "observe",
+    "signals": {
+      "changes": true,
+      "intervalMinutes": 60
+    },
+    "actions": [],
+    "targets": [],
+    "budget": {
+      "maxConcurrent": 1,
+      "maxTasks": 1,
+      "maxMinutes": 15,
+      "maxCalls": 0,
+      "maxCostMicros": 0
+    },
+    "evidence": {
+      "retainDays": 0
+    }
+  },
   "containerDirs": {
     "worktrees": "../worktrees",
     "tmp": "../tmp",

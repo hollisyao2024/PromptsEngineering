@@ -152,7 +152,8 @@ function printHelp() {
 
 Core commands:
   test --file <test-file> -- <runner> [args]
-  task <paths|context|start|checkpoint|exec|resume|extend|transition|finish|cancel>
+  task <paths|context|inspect|start|checkpoint|exec|resume|extend|transition|finish|cancel>
+  task inspect [--json] [--task <id>]  read local capabilities without changing state
   worktree <new|list|resume|bootstrap|remove|cancel|audit>
   tdd <sync|push|commit|review-gate|finish|guard>
   qa <plan|automate|paths|run|verify|merge|integrity|design|repro|mutate|setup>
