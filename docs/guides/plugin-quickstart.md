@@ -71,6 +71,12 @@ codex plugin marketplace remove xirang-plugins
 
 普通用户安装方式见[官方打包指南](https://developers.openai.com/plugins/build/plugins)；本地配置字段见[配置参考](https://learn.chatgpt.com/docs/config-file/config-reference)。不要通过放宽运行权限来解决市场或路径错误。
 
+## 核实本次请求
+
+在插件目录用 `node scripts/inspect-project.cjs --project "<目标>" --intent compare` 可只读核对接入形态。intent 也支持 setup、task、resume、pr-only 和 deliver。明确失权时再加 --lost。hints 表示找到的入口文件。boundary.next 提示下一项核实。项目授权、后台监听和真实交付状态须单独确认。
+
+只比较时不接入或更新。首次接入先预演。已有项目先查任务与版本，只建 PR 时保留开发分支，不进入合并。恢复前核对持有者和外部结果，失权后保留未提交内容。没有插件时可按项目自身规则执行已有命令，缺少能力时不自动升级。
+
 ## 第一次使用
 
 在可丢弃的演练目录中依次试：

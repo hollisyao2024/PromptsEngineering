@@ -8,7 +8,42 @@ const crypto = require('node:crypto');
 const {constants:bufferConstants} = require('node:buffer');
 const {spawnSync} = require('node:child_process');
 
-function inspectProject(projectPath, {gitCommand = 'git'} = {}) {
+// Presence hints only. Never resolve a linked component or import project code.
+function capabilityHints(root) {
+  function regular(relative) {
+    let current = root;
+    for (const part of relative.split('/')) {
+      current = path.join(current, part);
+      const stat = fs.lstatSync(current, {throwIfNoEntry:false});
+      if (!stat || stat.isSymbolicLink()) return false;
+    }
+    return fs.lstatSync(current).isFile();
+  }
+  const runner = name => regular('infra/scripts/agent-runner/autonomy-' + name + '.js');
+  const qa = name => regular('infra/scripts/qa-tools/qa-' + name + '.js');
+  return {inspect:runner('inspect'), scan:runner('scan'), claim:runner('claim'),
+    planAction:runner('action'), localHost:runner('host'), continuous:false,
+    featureMap:qa('feature-map'), evidence:qa('assertion-evidence'), eval:qa('eval')};
+}
+
+// Negative signals can narrow a workflow. No user text or declaration can
+// transform this read-only report into a capability to mutate a project.
+function boundaryOf(status, intent, lost, mode) {
+  if (!['setup','task','resume','pr-only','deliver','compare'].includes(intent)
+      || typeof lost !== 'boolean') throw Error('Unsupported inspection intent');
+  const result = next => ({intent, next, stopAt:next === 'VERIFY_PR_SCOPE' ? 'PR' : 'CHECK',
+    authorized:false, sideEffects:'NONE'});
+  if (intent === 'compare') return result('READ_ONLY');
+  if (lost) return result('HOLD_OWNERSHIP');
+  if (status === 'UNMANAGED') return result(intent === 'setup' ? 'PREVIEW_INITIALIZATION' : 'NEEDS_SETUP');
+  if (status !== 'READY' && status !== 'SOURCE') return result('RESOLVE_PROJECT');
+  if (intent === 'setup') return result(status === 'SOURCE' ? 'LOCATE_TARGET' : 'VERIFY_UPDATE_SCOPE');
+  if (intent === 'pr-only') return result(mode === 'remote' ? 'VERIFY_PR_SCOPE' : 'REMOTE_UNAVAILABLE');
+  if (intent === 'resume') return result('VERIFY_OWNER');
+  return result(intent === 'task' ? 'CHECK_EXISTING_TASK' : 'CHECK_EVIDENCE');
+}
+
+function inspectProject(projectPath, {gitCommand = 'git', intent, lost = false} = {}) {
   if (!projectPath || !fs.existsSync(projectPath) || !fs.statSync(projectPath).isDirectory()) {
     throw new Error('project must name an existing directory');
   }
@@ -32,7 +67,14 @@ function inspectProject(projectPath, {gitCommand = 'git'} = {}) {
   }
   const report = {status:'UNMANAGED', requestedPath, projectRoot, worktreeKind, gitAvailable, node:process.version, problems:[]};
   const markers = ['agent.config.json','xirang.lock.json','infra/scripts/agent-runner/agent-cli.js'];
-  if (!markers.some(exists)) return report;
+  const summarize = config => {
+    if (intent !== undefined) {
+      report.hints = capabilityHints(projectRoot);
+      report.boundary = boundaryOf(report.status, intent, lost, config?.git?.mode ?? 'remote');
+    } else if (lost) throw Error('Intent required for ownership signal');
+    return report;
+  };
+  if (!markers.some(exists)) return summarize();
   const json = (relative, required = true) => {
     if (!exists(relative)) {
       if (required) report.problems.push('missing '+relative);
@@ -89,14 +131,17 @@ function inspectProject(projectPath, {gitCommand = 'git'} = {}) {
     } catch { report.problems.push('missing .xirang/baselines'); }
   }
   report.status = report.problems.length ? 'INCOMPLETE' : source ? 'SOURCE' : !isGit ? 'NEEDS_GIT' : 'READY';
-  return report;
+  return summarize(config);
 }
 
 if (require.main === module) {
   try {
     const args = process.argv.slice(2);
-    if (args.length !== 2 || args[0] !== '--project') throw new Error('Usage: node inspect-project.cjs --project <existing-directory>');
-    const report = inspectProject(args[1]);
+    if (args[0] !== '--project' || !args[1] || ![2,4,5].includes(args.length)
+        || (args.length > 2 && args[2] !== '--intent') || (args.length === 5 && args[4] !== '--lost')) {
+      throw new Error('Usage: node inspect-project.cjs --project <directory> [--intent <name> [--lost]]');
+    }
+    const report = inspectProject(args[1], {intent:args[3], lost:args[4] === '--lost'});
     console.log(JSON.stringify(report, null, 2));
     if (report.status === 'INCOMPLETE' || report.status === 'NEEDS_GIT') process.exitCode = 2;
   } catch (error) {
