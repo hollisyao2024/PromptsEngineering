@@ -369,9 +369,9 @@ function readTaskState({ runsRoot, taskId }) {
   }
 }
 
-function withTaskLock({ lockDir, taskId }, action) {
+function withTaskLock({ lockDir, taskId, strict = false }, action) {
   if (!path.isAbsolute(lockDir || '')) throw new Error('lockDir must be an absolute path');
-  const release = acquireLock(lockDir, `agent-task-${safeTaskId(taskId)}`, 30000);
+  const release = acquireLock(lockDir, `agent-task-${safeTaskId(taskId)}`, 30000, { strict });
   try {
     return action();
   } finally {
@@ -403,7 +403,7 @@ function createTask(options) {
   const sourceSteps = Array.isArray(options.steps) ? options.steps : [];
   if (sourceSteps.length === 0) throw new Error('at least one --step is required');
 
-  return withTaskLock({ lockDir, taskId }, () => {
+  return withTaskLock({ lockDir, taskId, strict: Boolean(options.claimSource) }, () => {
     const { taskDir } = taskPaths(runsRoot, taskId);
     if (fs.existsSync(taskDir)) throw new Error(`task already exists: ${taskId}`);
     const timestamp = nowIso(options.now);
@@ -463,6 +463,7 @@ function createTask(options) {
     };
     // 多机协作：本地状态全部校验通过后、落盘前才登记远端，避免为注定失败的 start 写远端。
     // 钩子返回 {ref, remote, epoch, machine_id} 时写入 state.remote，供推送/合并门禁比对。
+    if (options.claimSource) state.autonomy_claim = options.claimSource();
     if (typeof options.registerRemote === 'function') {
       const binding = options.registerRemote(state);
       if (binding) state.remote = { ...binding, bound_at: timestamp };
@@ -751,7 +752,10 @@ function checkpointTask(options) {
       else delete step.awaiting_user;
       appendStepEvidence(state, step, evidence);
       step.next_action = String(options.nextAction || step.next_action || step.title);
-      if (requestedStatus === 'running') step.started_at = timestamp;
+      if (requestedStatus === 'running') {
+        step.started_at = timestamp;
+        step.executor_pid = process.pid;
+      } else delete step.executor_pid;
       if (requestedStatus === 'done') step.completed_at = timestamp;
       if (['blocked', 'verify_required'].includes(requestedStatus)) {
         state.last_error = {
@@ -826,14 +830,18 @@ function resumeTask(options) {
     if (!selected) return null;
   }
   const taskId = selected.task_id;
-  return withTaskLock({ lockDir: options.lockDir, taskId }, () => {
+  return withTaskLock({ lockDir: options.lockDir, taskId, strict: Boolean(options.isolate) }, () => {
     const state = readTaskState({ runsRoot: options.runsRoot, taskId });
+    if (options.isolate) options.isolate(state);
     if (state.status === 'cleanup_pending') return state;
     const interrupted = state.steps.filter((step) => step.status === 'running');
-    if (interrupted.length === 0) return state;
+    if (interrupted.length === 0) {
+      return options.isolate ? writeAtomicState({ runsRoot: options.runsRoot, taskId, state }) : state;
+    }
     const timestamp = nowIso(options.now);
     let verifyRequired = false;
     for (const step of interrupted) {
+      delete step.executor_pid;
       if (step.replay === 'safe') {
         step.status = 'pending';
       } else {
@@ -1281,8 +1289,16 @@ function executeTaskCommand(options) {
   // 同名证据不覆盖也不报错：依次尝试 <name>.log、<name>-2.log …，以 wx 独占创建，旧日志保持原样。
   const { logPath, descriptor } = openUniqueLog(evidenceDir, name);
   const startedAt = Date.now();
+  let endExecution;
   let result;
   try {
+    endExecution = withTaskLock({ lockDir: options.lockDir, taskId }, () => {
+      const current = readTaskState({ runsRoot: options.runsRoot, taskId });
+      if (JSON.stringify(current) !== JSON.stringify(state)) {
+        throw Error('Task changed before child launch');
+      }
+      return require('./task-activity').beginExecution(taskDir);
+    });
     // Windows 上 shell:false 无法启动 pnpm/npx 等 .cmd shim（ENOENT/EINVAL）：与 targeted-test 共用受限引用的 cmd.exe 启动层。
     // 无法安全经 cmd.exe 传递的参数不启动子进程，按启动失败（exit 127）留痕，而不是抛出丢失已建日志。
     const invocation = createWindowsSpawnInvocation(command[0], command.slice(1), {
@@ -1296,7 +1312,7 @@ function executeTaskCommand(options) {
   } catch (error) {
     result = { error };
   } finally {
-    fs.closeSync(descriptor);
+    try { fs.closeSync(descriptor); } finally { endExecution?.(); }
   }
   const durationMs = Date.now() - startedAt;
   const exitCode = result.error ? 127 : (typeof result.status === 'number' ? result.status : 1);
@@ -1775,6 +1791,8 @@ function printHelp() {
     Recovery: --recovery-evidence <verified external outcome or restored authorization>
     Waiting: --step <S1> --status pending --next <what it waits for> (not-started steps only; CONTINUATION_ACTION=WAIT_FOR_USER once it is first incomplete)
   node infra/scripts/agent-runner/agent-task.js exec --task <id> --name <evidence-name> [--cwd main|worktree] -- <command...>
+  node infra/scripts/agent-runner/agent-task.js claim --candidate <key> [--json]
+  node infra/scripts/agent-runner/agent-task.js resume --task <id> --isolated [--json]
   node infra/scripts/agent-runner/agent-task.js resume [--task <id>|--auto]
   node infra/scripts/agent-runner/agent-task.js extend --task <id> --reason <why> [--add-step <safe-step>] [--add-verify-step <effect-step>] [--add-acceptance <criterion>]
   node infra/scripts/agent-runner/agent-task.js transition --task <id> --phase <phase> --evidence <milestone>
@@ -1818,6 +1836,10 @@ function main(argv = process.argv.slice(2)) {
   if (process.env.XIRANG_AUTONOMOUS !== undefined && !['inspect', 'scan', 'plan-action'].includes(rawArgv[0])) {
     console.error('STATUS=BLOCKED\nAUTONOMY_BLOCKED=HOST_REQUIRED\nNEXT_ACTION=Use a trusted supervisor.');
     return 1;
+  }
+  if ((rawArgv[0] === 'claim' || (rawArgv[0] === 'resume' && rawArgv.includes('--isolated')))
+      && !rawArgv.some(arg => arg === '--help' || arg === '-h')) {
+    return require('./autonomy-claim').runCoordination(rawArgv);
   }
   if (rawArgv[0] === 'plan-action' && !rawArgv.some(arg => arg === '--help' || arg === '-h')) {
     return require('./autonomy-action').runPlanAction(rawArgv.slice(1));
@@ -1987,6 +2009,7 @@ module.exports = {
   cancelTask,
   checkpointTask,
   completionBlockers,
+  continuationFields,
   createTask,
   executeTaskCommand,
   extendTask,

@@ -89,7 +89,7 @@ function inspect(args, api, cwd = process.cwd()) {
     return { ...base, status: 'OK', summary: 'Local tasks: ' + tasks.length + '. Acceptance not evaluated.',
       nextAction: 'Review missing evidence and blockers before planning any action.',
       ...(evidence ? { evidence: require('../qa-tools/qa-assertion-evidence').inspectTaskEvidence(ctx, states[0], cwd) } : {}),
-      autonomy, capabilities: { inspect: true, continuous: false, gitMode: git.mode,
+      autonomy, capabilities: { inspect: true, claim: true, isolatedResume: true, continuous: false, gitMode: git.mode,
         remoteRegistration: git.mode === 'remote' && task?.remote?.enabled === true,
         qaDriver: Array.isArray(qa?.auto?.driver) && qa.auto.driver.length > 0
           && qa.auto.driver.every(word => typeof word === 'string' && word.trim() && !/[\r\n\0]/.test(word)),

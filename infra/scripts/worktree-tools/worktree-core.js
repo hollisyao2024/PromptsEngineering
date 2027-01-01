@@ -1007,8 +1007,9 @@ function getStatusLines(cwd) {
   return output.trim() ? output.trim().split('\n').filter(Boolean) : [];
 }
 
-function acquireLock(lockDir, lockName, timeoutMs = 600000) {
+function acquireLock(lockDir, lockName, timeoutMs = 600000, { strict = false } = {}) {
   ensureDir(lockDir);
+  if (strict && !fs.lstatSync(lockDir).isDirectory()) throw Error('Invalid lock directory');
   const safeName = slugify(lockName || 'worktree-bootstrap', 'worktree-bootstrap');
   const lockPath = path.join(lockDir, `${safeName}.lock`);
   const started = Date.now();
@@ -1019,6 +1020,8 @@ function acquireLock(lockDir, lockName, timeoutMs = 600000) {
       return () => fs.rmSync(lockPath, { recursive: true, force: true });
     } catch (error) {
       if (error && error.code !== 'EEXIST') throw error;
+      // Isolated claim/resume must not evict an owner it cannot establish.
+      if (strict) throw Object.assign(new Error('Task lock held'), { coordinationReason: 'LOCK_UNCERTAIN' });
       try {
         const ownerPath = path.join(lockPath, 'owner');
         const stat = fs.statSync(lockPath);

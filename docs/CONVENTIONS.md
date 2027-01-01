@@ -247,6 +247,14 @@ budget 的 maxConcurrent、maxTasks、maxMinutes、maxCalls、maxCostMicros 只�
 
 key 按本机项目、规则、对象和原因去重。observedRevision、evidenceId、sourceRefs 供后续重新定位，不代表认领权或执行权限。所有条目均须在采取行动前复读。命令不执行项目测试、不联网、不创建目录、不写状态或修复工作区。解析失败为 BLOCKED，不输出部分候选。
 
+### 单机认领和隔离恢复
+
+在干净的主工作区根目录使用 `pnpm agent -- task claim --candidate <key> [--json]`。key 来自本机 task scan。显式手动认领要求项目已开启 autonomy、mode 为 execute，允许 claim、local，且有并发、任务数和时长额度。已有任务只返回 OBSERVED。新候选只登记本地 diagnose 任务，使用 claim- 加完整键作为任务 ID。CLAIMED 只证明登记，项目写入、工作区创建和外部操作均未获授权。待人工决定、待外部结果和过期候选不可新建。需要远端登记的模式暂不开放此入口。
+
+使用 `pnpm agent -- task resume --task <id> --isolated [--json]` 只恢复目标，不与 --auto 合用，不执行全仓清理。与手动 resume 一样，已中断的 safe 回到 pending，verify_first 进入 verify_required。等待用户、策略拒绝、锁归属不清、进程仍运行或执行标记未解除时停止。旧任务缺少执行者记录时先人工核实，保留原手动入口。执行器被中止后，.executing- 标记可能仍在，须核验相关进程、子进程和外部结果，禁止按时间自动清除。
+
+task inspect 的 capabilities.claim 与 isolatedResume 表示命令可用。宿主按 ADR-047 的隔离接口独立确认权限和在途活动。标记 XIRANG_AUTONOMOUS 的 CLI 不能直接写入。任一返回的 authorized 都是 false，CLAIMED、OBSERVED 或 RESUMED 均不证明验收，下一动作仍须单独验证。
+
 ### 自主动作预检
 
 `pnpm agent -- task plan-action --task <id> [--action <name>] [--target <env>] [--json]` 从任务绑定的工作区预检。可选 inspect、scan、push、merge、deploy、verify-environment。后两项必须指定 test、staging 或 production。缺省在 TDD 预览 push，QA 预览 merge，其余阶段预览 inspect。输出 effects、reasons 和预算。未连接可信宿主时返回 BLOCKED，不发出授权。未知参数和无法确认的脚本同样阻断。
