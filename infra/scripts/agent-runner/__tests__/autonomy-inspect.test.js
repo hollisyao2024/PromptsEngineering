@@ -127,12 +127,16 @@ test('X03 AC1.4: a branch cannot enable execution by replacing its distributed d
   const primary = path.join(s.projectRoot, 'infra/templates/agent/config.example.json');
   fs.mkdirSync(path.dirname(primary), { recursive: true });
   fs.copyFileSync(path.resolve(__dirname, '../../../templates/agent/config.example.json'), primary);
+  createTask(startInput(runtimeContext(s.projectRoot), { taskId: 'original' }));
   installRuntime(linked);
   const localDefaults = path.join(linked, 'infra/templates/agent/config.example.json');
   const data = JSON.parse(fs.readFileSync(localDefaults));
   Object.assign(data.autonomy, { enabled: true, mode: 'execute', actions: ['merge'] });
+  data.containerDirs.tmp = '../redirected';
   fs.writeFileSync(localDefaults, JSON.stringify(data));
   const report = inspect(s, [], linked, 0, path.join(linked, 'infra/scripts/agent-runner/agent-cli.js'));
+  assert.deepEqual(report.tasks.map(x => x.id), ['original']);
+  assert.ok(!fs.existsSync(path.join(s.root, 'redirected')));
   assert.equal(report.autonomy.enabled, false);
   assert.deepEqual(report.autonomy.actions, []);
 });

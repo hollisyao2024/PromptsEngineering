@@ -242,6 +242,19 @@ function loadConfig(options = {}) {
   const localPath = path.join(repoRoot, 'agent.config.json');
 
   let defaults = DEFAULT_CONFIG;
+  // Inspection must resolve the state root and capabilities from the very
+  // same checkout. A linked template copy may declare a different tmp path.
+  const primaryFile = path.resolve(repoRoot, 'infra/templates/agent/config.example.json');
+  if (options.primaryPolicy && primaryFile !== DEFAULTS_PATH) {
+    const stat = fs.lstatSync(primaryFile, { throwIfNoEntry: false });
+    if (stat && !stat.isFile()) throw new Error('Invalid primary defaults');
+    if (stat) defaults = readJsonIfExists(primaryFile);
+    else if (fs.existsSync(path.join(getRepoRoot(), '.git'))
+        && fs.lstatSync(path.join(getRepoRoot(), '.git')).isFile()
+        && path.resolve(getMainRepoRoot(getRepoRoot())) === path.resolve(repoRoot)) {
+      throw new Error('Missing primary defaults');
+    }
+  }
   const architecturePath = path.join(repoRoot, 'architecture.config.json');
   if (fs.existsSync(architecturePath)) {
     const architecture = readJsonIfExists(architecturePath);
@@ -269,7 +282,8 @@ function loadConfig(options = {}) {
   // separately from the worktree that supplied this copy of the script.
   if (project.autonomy !== undefined || options.primaryPolicy || policyRoot !== repoRoot) {
     const file = path.resolve(policyRoot, 'infra/templates/agent/config.example.json');
-    const candidate = file === DEFAULTS_PATH ? DEFAULT_CONFIG : readJsonIfExists(file);
+    const candidate = options.primaryPolicy && file === primaryFile ? defaults
+      : file === DEFAULTS_PATH ? DEFAULT_CONFIG : readJsonIfExists(file);
     const policy = candidate.autonomy ?? DEFAULT_CONFIG.autonomy;
     if (policy !== undefined || project.autonomy !== undefined) {
       const { validateAutonomy } = require('./autonomy-config');
