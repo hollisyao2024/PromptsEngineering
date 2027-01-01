@@ -255,6 +255,12 @@ key 按本机项目、规则、对象和原因去重。observedRevision、eviden
 
 task inspect 的 capabilities.claim 与 isolatedResume 表示命令可用。宿主按 ADR-047 的隔离接口独立确认权限和在途活动。标记 XIRANG_AUTONOMOUS 的 CLI 不能直接写入。任一返回的 authorized 都是 false，CLAIMED、OBSERVED 或 RESUMED 均不证明验收，下一动作仍须单独验证。
 
+### Skill 评估
+
+运行 `pnpm agent -- qa eval --skill all --suite offline-v1 --json` 检查七个技能的 21 个合成场景。可将 all 换成完整的技能名，如 xirang-verify。运行中的独立任务也可在已绑定工作区使用 `pnpm agent -- qa eval --task <id> --skill all --suite isolated-v1 --json`，真实启动受限 Node 示例进程。两个入口均不执行模型、不发起外部写入、不改当前任务。用 task exec 保存需要留存的证据。
+
+脚本对照为固定示例，不代表旧版和新版模型的实际成功率。modelStatus 保留 UNVERIFIED。真实评估需独立限权执行器、事先固定的对照、隔离评分与重复观测。可程序化的条件优先作为自动检查候选，判断性经验作为 Skill 候选。先脱敏、明确适用范围，再复验原始问题、反例与留出样本。评估结果不能直接启用或回灌。细节见息壤源 ADR-053。
+
 ### 本机执行器
 
 手动单次只读检查沿用 task scan。task inspect 的 capabilities.localHost 表示模板提供 Node 适配器，continuous 为 false 表示查询无法确认常驻运行。安装模板不启动监听。受信宿主显式创建 createLocalRunner 后可调用 once、start、pause、releasePause、stop 及指定诊断任务的 recover。暂停后恢复需重新 start。只有进程存活且监听正常时才能接收事件。

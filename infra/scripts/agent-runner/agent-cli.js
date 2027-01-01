@@ -22,6 +22,7 @@ const ROUTES = new Map([
   ['qa:auto', 'infra/scripts/qa-tools/qa-auto.js'],
   ['qa:setup', 'infra/scripts/qa-tools/qa-setup.js'],
   ['qa:paths', 'infra/scripts/qa-tools/qa-paths.js'],
+  ['qa:eval', 'infra/scripts/qa-tools/qa-eval.js'],
   ['qa:run', 'infra/scripts/qa-tools/qa-run.js'],
   ['qa:verify', 'infra/scripts/qa-tools/qa-verify.js'],
   ['qa:merge', 'infra/scripts/qa-tools/qa-merge.js'],
@@ -160,7 +161,7 @@ Core commands:
   task plan-action --task <id> [--action <name>] [--target <env>] [--json]  preview effects without granting access
   worktree <new|list|resume|bootstrap|remove|cancel|audit>
   tdd <sync|push|commit|review-gate|finish|guard>
-  qa <plan|automate|paths|run|verify|merge|integrity|design|repro|mutate|setup>
+  qa <plan|automate|paths|run|verify|merge|integrity|design|repro|mutate|setup|eval>
   qa auto [--project | --module <name> | --template xirang] [--plan]
   template <sync|update|backfill>
   cloud <bootstrap|setup-script|doctor>
