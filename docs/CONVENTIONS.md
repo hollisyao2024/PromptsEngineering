@@ -253,6 +253,37 @@ key 按本机项目、规则、对象和原因去重。observedRevision、eviden
 
 息壤源 ADR-043 规定执行前复核。项目、用户、宿主、任务四方逐项取交集。XIRANG_AUTONOMOUS 只用于限制无人值守入口，不能授权。宿主必须隔离手动命令，使用已验证的执行器、不可被任务替换的授权来源和固定脚本。预检不代替 QA、合并或环境门禁。
 
+### 按用户描述定位验证入口
+
+`pnpm agent -- qa paths --find "购物车结算" --json` 只读查询。项目可在 `docs/qa-modules/<域>/DRIVERS.json` 放置如下映射。旧项目不填时原有 `qa paths` 检查不变。terms 是用户说法，driver 是受信驱动注册名，其余字符串是项目提供的描述或定位信息。禁止将项目文本直接当命令运行。
+
+```json
+{
+  "version": 1,
+  "features": [
+    {
+      "pathId": "PTH-SHOP-001",
+      "ac": "AC-SHOP-001-01",
+      "tc": "TC-SHOP-001",
+      "rule": "RUL-SHOP-001",
+      "platform": "web",
+      "terms": ["购物车结算", "前往收银台"],
+      "driver": "shop.web",
+      "environment": "isolated",
+      "launch": "隔离的购物车示例",
+      "entry": "#checkout",
+      "readback": "#screen",
+      "forbidden": ["提交订单", "已扣款"],
+      "cleanup": "关闭并删除临时浏览器目录"
+    }
+  ]
+}
+```
+
+同一功能域的 PATHS 必须有对应路径、转移及 TC，TEST-DESIGN 的规则必须明确引用同一 AC 和 TC。前置、操作与预期来自 PRD 原子表。按术语、编号与验收描述进行规范化文本包含匹配。找不到、匹配多条、驱动映射缺失或相互矛盾时不自动选择。命令合同通过 `pnpm agent -- qa paths --find "task inspect" --cli --json` 查询，目前提供 task inspect 与 task scan。
+
+只有获准的隔离宿主可以把唯一结果交给 `qa-feature-driver.js` 的 runFeature。提供 Map 形式的驱动注册表，按名查找 prepare、operate、cleanup。跨进程项目条目另传 repoRoot 和原始 phrase。操作前复读，operate 回传 found 和实际 value，清理须明确返回 true。VERIFIED 只证明该观察点，保留原有 JUnit 与 QA 门禁。更换设备、环境或产物后重新验证。
+
 ### 客户端与服务端快捷命令
 
 用户快捷命令与模板稳定入口如下；执行命令从模板默认配置与目标项目稀疏 `agent.config.json` 的合并结果读取，项目可在任意叶级覆盖：

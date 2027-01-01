@@ -147,6 +147,24 @@ function parsePathsDocument(content, { file = '' } = {}) {
   return { ...doc, violations };
 }
 
+// Optional driver bindings are separate from the legacy PATHS tables. Match
+// the exact transition and TC, not a feature in another part of the same path.
+function linkedTransitions(doc, binding) {
+  const { pathId, ac, tc, platform } = binding;
+  const route = doc.paths.find(x => x.id === pathId);
+  if (!route?.tcs.includes(tc)) return [];
+  const supports = id => {
+    const state = doc.states.find(x => x.id === id);
+    const screen = doc.screens.find(x => x.id === state?.screen);
+    return screen && (!screen.platforms.length || screen.platforms.includes(platform));
+  };
+  return route.sequence.filter(id => {
+    const step = doc.transitions.find(x => x.id === id);
+    return step?.acs.includes(ac) && supports(step.from) && supports(step.to);
+  });
+}
+
 module.exports = {
+  linkedTransitions,
   parsePathsDocument,
 };
