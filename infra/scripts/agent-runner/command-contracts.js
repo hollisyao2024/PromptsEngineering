@@ -23,6 +23,7 @@ register('task', 'plan-action', 'read', '只读预检候选动作，不授予自
 register('task', 'paths|context', 'read', '解析路径或读取指定任务的胶囊');
 register('task', 'start|finish|cancel|takeover', 'local remote', '写任务及可选远端登记，收尾可删除状态');
 register('task', 'checkpoint|extend|transition', 'local', '加锁写入任务历史');
+register('task', 'claim', 'local', '锁内复读本机候选，仅登记诊断任务');
 register('task', 'resume', 'local remote', '审计并可能清理工作区，变更中断步骤');
 register('task', 'exec', 'local configured', '运行传入的命令并写证据');
 register('task remote', 'list', 'local network', '拉取远端记录会更新本地引用');
