@@ -2,7 +2,7 @@
 
 // Shape and limits only. Defaults live in the distributed config.example.json.
 // A valid declaration never constitutes approval to run an action.
-const ACTIONS = new Set(['inspect', 'scan', 'claim', 'coordinate', 'resume', 'diagnose', 'test', 'repair',
+const ACTIONS = new Set(['inspect', 'scan', 'claim', 'coordinate', 'handoff', 'resume', 'diagnose', 'test', 'repair',
   'commit', 'push', 'pr', 'merge', 'tag', 'cleanup', 'deploy', 'verify-environment']);
 const TARGETS = new Set(['local', 'test', 'staging', 'production']);
 

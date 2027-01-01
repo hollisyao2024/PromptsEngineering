@@ -1660,6 +1660,12 @@ function createOrResumeWorktree(options = {}) {
   // Validate before fetch, branch creation, worktree registration, session writes, or links.
   validateSharedLinkConfig(config);
   const previousSession = assertSessionCanResume(config, mainRoot, branch);
+  // Only the isolated host supplies this option. Never convert CLI strings
+  // into permission to mount or bootstrap a handed-off revision.
+  const pin = options.pinnedHandoff;
+  if (pin && (typeof pin.recheck !== 'function' || !cli.resumeRemote || !isSamePath(cwd, mainRoot)
+      || previousSession || findWorktreeByBranch(mainRoot, branch) || branchExists(mainRoot, branch)
+      || config.git?.mode === 'local' || cli.dryRun)) throw Error('HANDOFF_EXISTING_OR_INVALID');
   const desktopEntry = detectDesktopAdoption(config, mainRoot, cwd);
   if (desktopEntry) {
     return adoptDesktopWorktree({
@@ -1762,12 +1768,16 @@ function createOrResumeWorktree(options = {}) {
   if (remote && !localBranchExists && !cli.resumeRemote) {
     throw remoteBranchConflictError(branch, remote);
   }
+  if (pin) {
+    if (!remote || remote.remoteHead !== pin.revision || localBranchExists) throw Error('HANDOFF_REVISION_CHANGED');
+    pin.recheck();
+  }
   const audit = require('./worktree-audit').auditManagedWorktrees({
     mainRoot,
     config,
     baseRef: base.baseCommit,
     cwd,
-    apply: true,
+    apply: !pin,
     excludeBranch: branch,
     skipWorktreePath: cwd,
   });
@@ -1799,6 +1809,10 @@ function createOrResumeWorktree(options = {}) {
     linked,
     lifecycle,
   });
+  if (pin) {
+    if (head !== pin.revision) throw Error('HANDOFF_REVISION_CHANGED');
+    pin.recheck(worktreePath);
+  }
   const bootstrap = runWorktreeBootstrap({
     worktreePath,
     config,

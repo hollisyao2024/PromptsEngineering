@@ -40,6 +40,7 @@ function requireOwner(ctx, state, authority, action, claiming = false) {
   const result = assertRemoteHolder({ git: createGitRunner({ repoRoot: root, cwd: root }), cfg, taskId,
     binding: state.remote, identity: resolveMachineIdentity(), autonomous: true });
   if (result.status !== 'OK' || result.blocked) stop('REMOTE_' + result.status);
+  return result.record;
 }
 
 // Read the task again for every journal write. A prior preview cannot be reused.
