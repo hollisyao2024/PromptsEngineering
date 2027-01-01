@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "xirang",
-  "version": "0.1.3",
-  "description": "Adopt Xirang, start isolated tasks, resume work and verify delivery in a local coding workspace.",
+  "version": "0.2.0",
+  "description": "Adopt Xirang, isolate and resume tasks, triage issues, verify behavior, evaluate skills and check delivery.",
   "author": { "name": "hollisyao2024", "url": "https://github.com/hollisyao2024" },
   "homepage": "https://github.com/hollisyao2024/PromptsEngineering",
   "repository": "https://github.com/hollisyao2024/PromptsEngineering",
@@ -14,8 +14,8 @@
       "onboardingSkill": "./skills/xirang-setup/SKILL.md",
       "interface": {
         "displayName": "Xirang",
-        "shortDescription": "Isolate and deliver AI tasks",
-        "longDescription": "Bring Xirang into a local coding project, start tasks in isolated Git worktrees, resume interrupted work, and verify delivery through the project CLI. Designed for developers coordinating AI coding sessions. Requires local project files, a shell, Git, Node.js, and pnpm. The plugin does not automatically launch agents, grant permissions, or complete delivery on installation. Workflows are subject to the host and project approval rules.",
+        "shortDescription": "Triage, verify and deliver AI tasks",
+        "longDescription": "Bring Xirang into a local coding project, start tasks in isolated Git worktrees, resume interrupted work, triage reported issues, verify features, evaluate workflow changes, and check delivery through the project CLI. Designed for developers coordinating AI coding sessions. Requires local project files, a shell, Git, Node.js, and pnpm. The plugin does not automatically launch agents, grant permissions, or complete delivery on installation. Workflows are subject to the host and project approval rules.",
         "developerName": "hollisyao2024",
         "category": "Developer Tools",
         "capabilities": ["Read", "Write"],

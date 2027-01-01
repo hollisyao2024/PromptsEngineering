@@ -1,12 +1,12 @@
 {
   "name": "xirang-plugins",
   "owner": { "name": "hollisyao2024" },
-  "description": "Xirang plugin marketplace: set up Xirang, isolate coding tasks in Git worktrees, resume work, and verify delivery.",
+  "description": "Xirang plugin marketplace: adopt Xirang, start and resume tasks, triage issues, verify behavior, evaluate skills and check delivery.",
   "plugins": [
     {
       "name": "xirang",
       "source": "./plugins/xirang",
-      "description": "接入息壤、启动隔离任务、恢复工作与检查交付。需要项目文件和本地 shell。"
+      "description": "接入息壤、启动与恢复任务、分诊、验证、评估及检查交付。需要项目文件和本地 shell。"
     }
   ]
 }
