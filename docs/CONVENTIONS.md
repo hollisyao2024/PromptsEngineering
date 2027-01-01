@@ -237,7 +237,7 @@ pnpm agent -- qa run
 
 `pnpm agent -- task inspect [--json] [--task <id>]` 只读列出本机已有任务、待验收数量、缺证数量、阻塞类型和项目声明。需要单个 JSON 文档时直接运行 `node infra/scripts/agent-runner/agent-cli.js task inspect --json`，避免包管理器自身的输出。协议 version 为 1，status 为 OK 或 BLOCKED，失败退出码非零，reason 指出参数、配置、任务缺失或状态错误。sideEffects 为 NONE，authorized 为 false，acceptance 为 UNVERIFIED。空列表不代表验收通过。pendingAcceptance 与 missingEvidence 分别统计未标记完成和无证据条目的验收项，证据内容另行验证。
 
-项目可在主工作区 agent.config.json 中稀疏声明 autonomy。默认 enabled 为 false，mode 为 observe，也可声明 execute。signals.changes 与 signals.intervalMinutes 描述希望接收的变化和巡检间隔，间隔为 1 至 525600 分钟。actions 与 targets 默认为空，仅能填写已登记的名称。动作可选 inspect、scan、claim、coordinate、resume、diagnose、test、repair、commit、push、pr、merge、tag、cleanup、deploy、verify-environment。目标可选 local、test、staging、production。声明不证明相应命令已实现或获准。
+项目可在主工作区 agent.config.json 中稀疏声明 autonomy。默认 enabled 为 false，mode 为 observe，也可声明 execute。signals.changes 与 signals.intervalMinutes 描述希望接收的变化和巡检间隔，间隔为 1 至 525600 分钟。actions 与 targets 默认为空，仅能填写已登记的名称。动作可选 inspect、scan、claim、coordinate、handoff、resume、diagnose、test、repair、commit、push、pr、merge、tag、cleanup、deploy、verify-environment。目标可选 local、test、staging、production。声明不证明相应命令已实现或获准。
 
 budget 的 maxConcurrent、maxTasks、maxMinutes、maxCalls、maxCostMicros 只接受非负安全整数，零表示不分配相应额度。evidence.retainDays 取 0 至 36500，默认不做额外长期留存。配置声明不自动启动调度、修改既有门禁或批准外部调用。探测不执行驱动、连接远端、写入状态、创建锁或触发恢复。capabilities 表示本地已识别的配置与能力，真实执行还要验证目标、授权和运行环境。
 
@@ -256,6 +256,10 @@ key 按本机项目、规则、对象和原因去重。observedRevision、eviden
 使用 `pnpm agent -- task resume --task <id> --isolated [--json]` 只恢复目标，不与 --auto 合用，不执行全仓清理。与手动 resume 一样，已中断的 safe 回到 pending，verify_first 进入 verify_required。等待用户、策略拒绝、锁归属不清、进程仍运行或执行标记未解除时停止。旧任务缺少执行者记录时先人工核实，保留原手动入口。执行器被中止后，.executing- 标记可能仍在，须核验相关进程、子进程和外部结果，禁止按时间自动清除。
 
 task inspect 的 capabilities.claim 与 isolatedResume 表示命令可用。宿主按 ADR-047 的隔离接口独立确认权限和在途活动。标记 XIRANG_AUTONOMOUS 的 CLI 不能直接写入。任一返回的 authorized 都是 false，CLAIMED、OBSERVED 或 RESUMED 均不证明验收，下一动作仍须单独验证。
+
+### 固定提交交接
+
+只有显式批准且独立查证原机停止、外部动作和共享剩余额度后，宿主才能使用 prepareHandoff 与 acceptHandoff。要求项目和宿主允许 coordinate、handoff，接收方另需 test。按息壤源 ADR-055 显式交接、登记新代次和任务。仅移交已推送提交与最小摘要。旧机未提交内容留在原处。新机重新挂载、独立安装依赖和执行 QA。旧回执不转移。WAITING_EXTERNAL 保留缺口，REVERIFIED 只表示本机复验，不授权合并。
 
 ### Skill 评估
 
