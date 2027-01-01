@@ -362,7 +362,8 @@ async function ensurePullRequest({ branch, baseBranch, reviewDecision, backend, 
 
 // ==================== 主流程 ====================
 
-async function main() {
+async function main(authority) {
+  if (!require('../shared/autonomy-policy').guardExecution('push', authority, repoRoot)) return;
   let branch = '';
   try {
     const cliArgs = parseCliArgs(process.argv.slice(2));

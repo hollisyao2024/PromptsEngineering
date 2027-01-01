@@ -152,9 +152,10 @@ function printHelp() {
 
 Core commands:
   test --file <test-file> -- <runner> [args]
-  task <paths|context|inspect|scan|start|checkpoint|exec|resume|extend|transition|finish|cancel>
+  task <paths|context|inspect|scan|plan-action|start|checkpoint|exec|resume|extend|transition|finish|cancel>
   task inspect [--json] [--task <id>]  read local capabilities without changing state
   task scan [--json]                   list local findings without running project commands
+  task plan-action --task <id> [--action <name>] [--target <env>] [--json]  preview effects without granting access
   worktree <new|list|resume|bootstrap|remove|cancel|audit>
   tdd <sync|push|commit|review-gate|finish|guard>
   qa <plan|automate|paths|run|verify|merge|integrity|design|repro|mutate|setup>
@@ -207,6 +208,13 @@ function main(argv = process.argv.slice(2)) {
   if (isHelpRequest(args)) {
     printHelp();
     return 0;
+  }
+  // A marked worker without the supervisor's in-process reader may only
+  // observe. Never dispatch an unclassified command into a child process.
+  if (process.env.XIRANG_AUTONOMOUS !== undefined
+      && !(args[0] === 'task' && ['inspect', 'scan', 'plan-action'].includes(args[1]))) {
+    console.error('STATUS=BLOCKED\nAUTONOMY_BLOCKED=HOST_REQUIRED\nNEXT_ACTION=Use a trusted supervisor.');
+    return 1;
   }
   const resolved = resolveCommand(args);
   assertScriptInstalled(resolved.script, process.cwd());

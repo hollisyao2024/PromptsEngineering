@@ -1622,7 +1622,8 @@ function mergeLocalDelivery({ config, args, mainRepoRoot, mainWorkspacePath, bas
   }
 }
 
-async function main() {
+async function main(authority) {
+  if (!require('../shared/autonomy-policy').guardExecution('merge', authority, repoRoot)) return;
   try {
     const args = parseArgs(process.argv.slice(2));
 
@@ -2008,6 +2009,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  main,
   parseArgs,
   checkMergeWorktrees,
   buildBasePushArgs,
