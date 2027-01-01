@@ -1,5 +1,7 @@
 # Handbooks（Playbooks）
 
+自主巡检、交付、交接和停用按需点读 [自主执行与恢复](AUTONOMY.md)。
+
 这里存放六位专家的完整作业手册，配合 `AgentRoles/*.md` 的运行时卡片使用：
 - **PRD-WRITER-EXPERT.playbook.md**：详列需求澄清流程、验收/追溯规范、Shift-Left 检查清单，以及 UX 验证清单。PRD 模板已提取至 `docs/data/templates/prd/`。
 - **ARCHITECTURE-WRITER-EXPERT.playbook.md**：覆盖架构工作流、Shift-Left 接力与跨专家协作。ARCH 模板已提取至 `docs/data/templates/arch/`。

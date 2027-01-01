@@ -342,6 +342,23 @@ function decideText(asset, local, base, record, adopt, rawLocal) {
   }
   return mergeText(base, local, upstream);
 }
+// Released agent packages use three numeric components. A new runtime may
+// still be needed to read in-progress tasks after the host has been paused.
+function agentDowngrade(installed, proposed) {
+  function stable(pkg) {
+    const version = pkg?.version;
+    if (typeof version !== 'string' || !/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(version)) return null;
+    const parts = version.split('.').map(Number);
+    return parts.every(Number.isSafeInteger) ? parts : null;
+  }
+  const old = stable(installed);
+  if (!old) return false; // no comparable baseline on a first or legacy install
+  const next = stable(proposed);
+  if (!next) return true;
+  const index = old.findIndex((value, i) => value !== next[i]);
+  return index !== -1 && old[index] > next[index];
+}
+
 function planUpdate({ target, assets, inputs = [], packages = {}, source = {}, adopt = false, legacy }) {
   target = path.resolve(target);
   const lockBefore = read(target, LOCK, true), previous = readLock(target);
@@ -351,6 +368,9 @@ function planUpdate({ target, assets, inputs = [], packages = {}, source = {}, a
   const nextLock = structuredClone(previous);
   nextLock.packages = { ...nextLock.packages, ...packages };
   const entries = [], conflicts = [], seen = new Set();
+  if (agentDowngrade(previous.packages.agent, nextLock.packages.agent)) {
+    conflicts.push({ path: LOCK, reason: 'AGENT_DOWNGRADE: keep a compatible agent and pause the host before rollback' });
+  }
   for (const asset of assets) {
     safePath(target, asset.path);
     if (seen.has(asset.path.toLowerCase())) throw new Error(`duplicate target ownership: ${asset.path}`);
@@ -481,6 +501,11 @@ function execute(plan, options, recovering) {
     }
     const currentLock = read(plan.target, LOCK, true);
     if (hash(currentLock) !== plan.lockBefore && !(recovering && currentLock === plan.lockAfter)) throw new Error('lock drift; replan required');
+    // Frozen plans can predate the planning check. Re-evaluate the exact
+    // current lock inside the update mutex before changing any project bytes.
+    if (agentDowngrade(readLock(plan.target).packages.agent, parseJson(plan.lockAfter, 'next lock').packages?.agent)) {
+      throw new Error('AGENT_DOWNGRADE: refusing a stale agent plan');
+    }
     for (const entry of plan.entries) {
       const actual = hash(read(plan.target, entry.path));
       if (actual !== entry.before && !(recovering && actual === entry.afterHash)) throw new Error(`target drift: ${entry.path}`);
