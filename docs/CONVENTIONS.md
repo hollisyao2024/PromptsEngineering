@@ -241,6 +241,12 @@ pnpm agent -- qa run
 
 budget 的 maxConcurrent、maxTasks、maxMinutes、maxCalls、maxCostMicros 只接受非负安全整数，零表示不分配相应额度。evidence.retainDays 取 0 至 36500，默认不做额外长期留存。配置声明不自动启动调度、修改既有门禁或批准外部调用。探测不执行驱动、连接远端、写入状态、创建锁或触发恢复。capabilities 表示本地已识别的配置与能力，真实执行还要验证目标、授权和运行环境。
 
+### 本地巡检
+
+`pnpm agent -- task scan [--json]` 只读任务、工作区登记、本地 QA 回执和当前提交的业务证据。status 为 OK 仅表示已读取。candidates 按 missing_evidence、deviation、waiting_external、needs_decision 分类，verified 仅列已证的自动 AC。模板源没有项目原子 AC，跳过项目验收。空队列、未启用套件和本地回执均不能证明交付通过。报告损坏、提交变化或工作区不干净时不沿用旧结论。
+
+key 按本机项目、规则、对象和原因去重。observedRevision、evidenceId、sourceRefs 供后续重新定位，不代表认领权或执行权限。所有条目均须在采取行动前复读。命令不执行项目测试、不联网、不创建目录、不写状态或修复工作区。解析失败为 BLOCKED，不输出部分候选。
+
 ### 客户端与服务端快捷命令
 
 用户快捷命令与模板稳定入口如下；执行命令从模板默认配置与目标项目稀疏 `agent.config.json` 的合并结果读取，项目可在任意叶级覆盖：
