@@ -233,6 +233,14 @@ pnpm agent -- qa run
 
 `pnpm agent -- qa setup [--dry-run]` 一键配置：检测项目测试运行器，只补稀疏 `agent.config.json` 中缺失的 `qa.business.suites`、`qa.repro.command` 与 `qa.mutation.*`，规格就绪（与业务验收门禁的阻断条件对齐）时才开启 `qa.business.enabled`；显式 `enabled:false` 的节与项目已写的值保持不动，报告目录追加到 `.gitignore`。正式写入只在 linked worktree 执行，模板源跳过。`pnpm agent -- qa automate --all` 只读汇总全部模块的业务测试自动化进度。
 
+### 自主能力探测
+
+`pnpm agent -- task inspect [--json] [--task <id>]` 只读列出本机已有任务、待验收数量、缺证数量、阻塞类型和项目声明。需要单个 JSON 文档时直接运行 `node infra/scripts/agent-runner/agent-cli.js task inspect --json`，避免包管理器自身的输出。协议 version 为 1，status 为 OK 或 BLOCKED，失败退出码非零，reason 指出参数、配置、任务缺失或状态错误。sideEffects 为 NONE，authorized 为 false，acceptance 为 UNVERIFIED。空列表不代表验收通过。pendingAcceptance 与 missingEvidence 分别统计未标记完成和无证据条目的验收项，证据内容另行验证。
+
+项目可在主工作区 agent.config.json 中稀疏声明 autonomy。默认 enabled 为 false，mode 为 observe，也可声明 execute。signals.changes 与 signals.intervalMinutes 描述希望接收的变化和巡检间隔，间隔为 1 至 525600 分钟。actions 与 targets 默认为空，仅能填写已登记的名称。动作可选 inspect、scan、claim、resume、diagnose、test、repair、commit、push、pr、merge、tag、cleanup、deploy、verify-environment。目标可选 local、test、staging、production。声明不证明相应命令已实现或获准。
+
+budget 的 maxConcurrent、maxTasks、maxMinutes、maxCalls、maxCostMicros 只接受非负安全整数，零表示不分配相应额度。evidence.retainDays 取 0 至 36500，默认不做额外长期留存。配置声明不自动启动调度、修改既有门禁或批准外部调用。探测不执行驱动、连接远端、写入状态、创建锁或触发恢复。capabilities 表示本地已识别的配置与能力，真实执行还要验证目标、授权和运行环境。
+
 ### 客户端与服务端快捷命令
 
 用户快捷命令与模板稳定入口如下；执行命令从模板默认配置与目标项目稀疏 `agent.config.json` 的合并结果读取，项目可在任意叶级覆盖：
