@@ -154,6 +154,7 @@ function buildQaVerificationReceipt({
   design,
   repro,
   mutation,
+  assertions,
 } = {}) {
   const receipt = {
     schema_version: RECEIPT_SCHEMA_VERSION,
@@ -175,6 +176,12 @@ function buildQaVerificationReceipt({
   if (reproSummary) receipt.repro = reproSummary;
   const mutationSummary = normalizeMutationSummary(mutation);
   if (mutationSummary) receipt.mutation = mutationSummary;
+  if (isPresent(assertions)) {
+    if (!Number.isSafeInteger(assertions.count) || assertions.count <= 0
+      || typeof assertions.digest !== 'string' || !/^[a-f0-9]{64}$/.test(assertions.digest)
+      || assertions.headSha !== receipt.head_sha) throw Error('Invalid assertion evidence summary');
+    receipt.assertions = { count: assertions.count, digest: assertions.digest, headSha: receipt.head_sha };
+  }
   return receipt;
 }
 
@@ -219,6 +226,7 @@ function writeQaVerificationReceipt(config, mainRoot, worktreePath, receipt) {
     design: receipt && receipt.design,
     repro: receipt && receipt.repro,
     mutation: receipt && receipt.mutation,
+    assertions: receipt && receipt.assertions,
   });
   const receiptPath = getQaVerificationReceiptPath(config, mainRoot, worktreePath);
   fs.mkdirSync(path.dirname(receiptPath), { recursive: true });

@@ -440,4 +440,8 @@ function verifyBusinessAcceptance(options) {
   }
 }
 
-module.exports = { BLOCK_CODES, RISK_CODES, evaluateBusinessGate, formatBusinessGate, verifyBusinessAcceptance };
+function evaluateAssertionEvidence(options) {
+  return require('./qa-assertion-evidence').evaluateAssertionEvidence(options, evaluateBusinessGate);
+}
+
+module.exports = { evaluateAssertionEvidence, BLOCK_CODES, RISK_CODES, evaluateBusinessGate, formatBusinessGate, verifyBusinessAcceptance };

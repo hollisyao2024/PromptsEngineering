@@ -7,14 +7,17 @@ const { getMainRepoRoot, loadConfig, resolveContainerPath } = require('../shared
 const { isSamePath } = require('../worktree-tools/worktree-core');
 
 function parseInspection(args, safeTaskId) {
+  let evidence = false;
   let json = false;
   let taskId;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--json' && !json) json = true;
+    else if (args[i] === '--evidence' && !evidence) evidence = true;
     else if (args[i] === '--task' && !taskId) taskId = safeTaskId(args[++i]);
     else throw Error('Invalid inspection argument');
   }
-  return { taskId, json };
+  if (evidence && !taskId) throw Error('Evidence requires one task');
+  return { taskId, json, evidence };
 }
 
 // Require a verified main checkout. In particular, never accept a Git lookup
@@ -72,7 +75,7 @@ function inspect(args, api, cwd = process.cwd()) {
   const base = { version: 1, authorized: false, sideEffects: 'NONE', acceptance: 'UNVERIFIED' };
   let reason = 'INVALID_ARGUMENT';
   try {
-    const { taskId } = parseInspection(args, api.safeTaskId);
+    const { taskId, evidence } = parseInspection(args, api.safeTaskId);
     reason = 'INVALID_CONFIG';
     const ctx = primaryContext(cwd);
     reason = 'INVALID_TASK_STATE';
@@ -85,6 +88,7 @@ function inspect(args, api, cwd = process.cwd()) {
     const tasks = states.map(summarizeTask);
     return { ...base, status: 'OK', summary: 'Local tasks: ' + tasks.length + '. Acceptance not evaluated.',
       nextAction: 'Review missing evidence and blockers before planning any action.',
+      ...(evidence ? { evidence: require('../qa-tools/qa-assertion-evidence').inspectTaskEvidence(ctx, states[0], cwd) } : {}),
       autonomy, capabilities: { inspect: true, continuous: false, gitMode: git.mode,
         remoteRegistration: git.mode === 'remote' && task?.remote?.enabled === true,
         qaDriver: Array.isArray(qa?.auto?.driver) && qa.auto.driver.length > 0
@@ -107,6 +111,7 @@ function runInspection(args, api) {
     console.log('SIDE_EFFECTS=NONE');
     console.log('AUTHORIZED=false');
     if (result.reason) console.log('REASON=' + result.reason);
+    if (result.evidence) console.log('EVIDENCE=' + JSON.stringify(result.evidence));
     if (result.autonomy) console.log('AUTONOMY=' + JSON.stringify(result.autonomy));
     if (result.capabilities) console.log('CAPABILITIES=' + JSON.stringify(result.capabilities));
     for (const row of result.tasks || []) console.log('TASK=' + JSON.stringify(row));

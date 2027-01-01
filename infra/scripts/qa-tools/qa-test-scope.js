@@ -185,4 +185,40 @@ function verifyTestScopeEvidence({ states, context, headSha, runsRoot, templateS
   return { taskId: task.task_id, mode: decision.mode, commands: decision.commands };
 }
 
-module.exports = { matchQaTasks, verifyTestScopeEvidence };
+// Strict companion to the existing manual gate. Unsupported runner formats
+// are pending, never inferred from an exit status or a free-form summary.
+function inspectScopeLogs(state, headSha, runsRoot) {
+  try {
+    if (!runsRoot || !canSupplyQaEvidence(state)) return [];
+    const records = orderedStepEvidence(state);
+    const pos = records.findLastIndex(x => typeof x === 'string' && x.startsWith('TEST_SCOPE_DECISION='));
+    if (pos < 0) return [];
+    const decision = validateDecision(parseRecord(records[pos], 'TEST_SCOPE_DECISION='));
+    const raw = records.slice(pos + 1).findLast(x => typeof x === 'string' && x.startsWith('TEST_SCOPE_RESULT='));
+    const result = parseRecord(raw, 'TEST_SCOPE_RESULT=');
+    const root = path.join(runsRoot, state.task_id, 'evidence');
+    for (const dir of [runsRoot, path.dirname(root), root]) if (!fs.lstatSync(dir).isDirectory()) return [];
+    const logs = [];
+    for (const check of result.checks) {
+      const ref = EVIDENCE_LOG_REFERENCE.exec(check.evidence);
+      if (!ref || ref[0] !== check.evidence) return [];
+      const file = path.join(root, ref[1]);
+      if (!fs.lstatSync(file).isFile()) return [];
+      const bytes = fs.readFileSync(file);
+      if (crypto.createHash('sha256').update(bytes).digest('hex') !== ref[2]) return [];
+      const text = bytes.toString('utf8');
+      const count = key => {
+        const rows = [...text.matchAll(new RegExp('^(?:ℹ|#) ' + key + ' ([0-9]+)\\r?$', 'gm'))];
+        return rows.length === 1 ? Number(rows[0][1]) : NaN;
+      };
+      const total = count('tests');
+      if (!Number.isSafeInteger(total) || total < 1 || count('pass') !== total
+        || count('fail') !== 0 || count('skipped') !== 0) return [];
+      logs.push({ digest: ref[2], total });
+    }
+    validateResult(result, decision, headSha, { runsRoot, taskId: state.task_id });
+    return logs;
+  } catch { return []; }
+}
+
+module.exports = { inspectScopeLogs, matchQaTasks, verifyTestScopeEvidence };
