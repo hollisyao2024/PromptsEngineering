@@ -1,5 +1,7 @@
 # QA-TESTING-EXPERT Playbook
 
+自主交付按 [自主执行与恢复](AUTONOMY.md) 独立核对命令、断言、提交、环境和外部读回。shutdownStatus 的 DRAINED 只表示静止。证据过期、零用例或缺目标平台时保留缺口，不据此签发自主放行结论。
+
 > 角色定义、输入输出与 DoD 见 `/AgentRoles/QA-TESTING-EXPERT.md`。
 > **路径基准**：本文件中所有相对路径以 `repo/`（Git 主 worktree 根）为基准；详见 `/docs/CONVENTIONS.md` §路径与仓库拓扑。
 

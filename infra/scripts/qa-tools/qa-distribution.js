@@ -17,6 +17,7 @@ function checkInstalled(target) {
   const files = new Set(['AGENTS.md', 'RULES.md', 'docs/CONVENTIONS.md', 'xirang.lock.json',
     '.xirang/baselines.json', cli, 'infra/scripts/shared/autonomy-policy.js',
     'AgentRoles/Handbooks/AUTONOMY.md', 'infra/scripts/agent-runner/autonomy-host.js',
+    'infra/scripts/agent-runner/autonomy-budget.js', 'infra/scripts/qa-tools/qa-pilot.js',
     'infra/scripts/agent-runner/autonomy-handoff.js', 'infra/scripts/ops-tools/autonomy-release.js',
     'infra/scripts/shared/external-record.js', 'infra/scripts/qa-tools/qa-eval.js',
     'infra/scripts/qa-tools/qa-assertion-evidence.js', 'infra/scripts/agent-runner/command-contracts.js']);

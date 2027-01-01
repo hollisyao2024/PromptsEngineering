@@ -1,5 +1,7 @@
 # 息壤插件源码与打包
 
+[自主执行放行与停用](../docs/guides/autonomy-rollout.md)由项目和宿主共同管理。卸载插件不会停止外部调度。先冻结上游，再通过宿主的 pause 与 shutdownStatus 核实在途动作。ZIP 仅交付技能、探测器和插件资源。
+
 [用户上手](../docs/guides/plugin-quickstart.md) · [插件包说明](xirang/README.md)
 
 `xirang/` 是自包含的技能插件；当前版本以 [portable 清单](xirang/plugin.json) 和 [Claude Code 清单](xirang/.claude-plugin/plugin.json) 为准，两份版本须一致。两种入口共享七个技能及包内资源。根目录的两个 marketplace 文件负责发现，不写入已有项目的模板分发清单。
