@@ -255,6 +255,12 @@ key 按本机项目、规则、对象和原因去重。observedRevision、eviden
 
 task inspect 的 capabilities.claim 与 isolatedResume 表示命令可用。宿主按 ADR-047 的隔离接口独立确认权限和在途活动。标记 XIRANG_AUTONOMOUS 的 CLI 不能直接写入。任一返回的 authorized 都是 false，CLAIMED、OBSERVED 或 RESUMED 均不证明验收，下一动作仍须单独验证。
 
+### 宿主预算与暂停
+
+受信宿主在新动作前按项目、前后台和总量核算最近一小时的预留和实测消耗。项目上限来自 autonomy.budget 和实时授权的交集。前台优先，暂停、过载或退避时不启动新后台工作。已有命令自然结束，耗时超出预留会减少后续可用额度。缺少可靠计费上限或独立计量时只允许不计费的本地动作。
+
+暂停和恢复不清账。未决动作跨周期保留，凭独立证据核实后才结算。预算结算不等于任务完成，不能重置 qa auto 的修复次数、跳过测试或改变 QA。执行器接口与存储约束见息壤源 ADR-050。
+
 ### 变化和周期巡检
 
 受信本机宿主可显式调用 pollSignals。默认关闭。observe 只读，巡检时间由宿主管理。execute 需要 scan 和 local 权限才可保存巡检游标。开启 claim 还要逐项检查权限。每轮至多登记一个诊断任务。手动 task scan 始终不写游标。事件只负责唤醒，离线期间错过的多轮合并补查，按当前任务与证据重新排序。
