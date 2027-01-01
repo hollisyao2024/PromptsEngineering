@@ -175,13 +175,52 @@ test('TC-QAUTO-003 TC-QAUTO-005 TC-QAUTO-006 CLI records a real closed loop in i
       assert.match(concurrent.stderr, /lock/i);
       assert.equal(readTaskState({ runsRoot: context.runsRoot, taskId: 'auto' }).steps[0].evidence.length, state.steps[0].evidence.length);
     } finally { release(); }
-    // A hung driver must stop without executing tests or attempting repair.
+    // The drift must be detected even when the previous run succeeded.
     fs.writeFileSync(path.join(wt, 'driver.cjs'), 'setInterval(()=>{},1000);');
     c.timeoutSeconds = 1;
     fs.writeFileSync(path.join(wt, 'agent.config.json'), JSON.stringify({ qa: { auto: c } }));
+    const drift = spawnSync(process.execPath, [script, '--project', '--task', 'auto', '--step', 'S1'], { cwd: wt, env, encoding: 'utf8', timeout: 15000 });
+    assert.equal(drift.status, 1, drift.stdout + drift.stderr);
+    assert.match(drift.stderr, /drift/);
+    assert.doesNotMatch(drift.stdout, /COMMAND=/);
+    const changed = readTaskState({ runsRoot: context.runsRoot, taskId: 'auto' }).steps[0];
+    assert.equal(changed.status, 'blocked');
+    assert.equal(changed.evidence.filter(line => line.startsWith('QA_AUTO_EVENT=')).length, events.length * 2);
+
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('TC-QAUTO-005 hung driver in an independent project stops before any tests or replay', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-auto-timeout-'));
+  const main = path.join(root, 'repo');
+  const wt = path.join(root, 'worktrees', 'auto');
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) if (key.startsWith('GIT_') || key.startsWith('AGENT_') || key === 'NODE_TEST_CONTEXT') delete env[key];
+  const script = path.resolve(__dirname, '../qa-auto.js');
+  try {
+    fs.mkdirSync(main);
+    function git(...args) {
+      const result = spawnSync('git', ['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', ...args],
+        { cwd: main, env, encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr);
+    }
+    git('init', '-b', 'main');
+    fs.writeFileSync(path.join(main, 'SPEC.md'), 'The public value must equal 2.');
+    git('add', 'SPEC.md');
+    git('commit', '-m', 'fixture');
+    git('worktree', 'add', '-b', 'feature/auto', wt);
+    const c = config({ driver: [process.execPath, 'driver.cjs'], timeoutSeconds: 1 });
+    c.targets.project.tests[0].command[0] = process.execPath;
+    fs.writeFileSync(path.join(wt, 'driver.cjs'), 'setInterval(()=>{},1000);');
+    fs.writeFileSync(path.join(wt, 'agent.config.json'), JSON.stringify({ qa: { auto: c } }));
+    const context = runtimeContext(wt);
+    createTask({ ...context, taskId: 'auto', goal: 'timeout fixture', taskType: 'mutation', phase: 'tdd',
+      acceptanceCriteria: ['value=2'], steps: [{ title: 'timeout', replay: 'verify_first' }] });
     const timeout = spawnSync(process.execPath, [script, '--project', '--task', 'auto', '--step', 'S1'], { cwd: wt, env, encoding: 'utf8', timeout: 15000 });
     assert.equal(timeout.status, 1, timeout.stdout + timeout.stderr);
     assert.match(timeout.stdout, /TEST_RESULT=VERIFY_REQUIRED/);
+    assert.match(timeout.stdout, /COMMAND=generate/);
+    assert.doesNotMatch(timeout.stdout, /COMMAND=(?:test|repair)/);
     assert.equal(readTaskState({ runsRoot: context.runsRoot, taskId: 'auto' }).steps[0].status, 'verify_required');
     const replay = spawnSync(process.execPath, [script, '--project', '--task', 'auto', '--step', 'S1'], { cwd: wt, env, encoding: 'utf8', timeout: 10000 });
     assert.equal(replay.status, 1);
@@ -190,6 +229,86 @@ test('TC-QAUTO-003 TC-QAUTO-005 TC-QAUTO-006 CLI records a real closed loop in i
 });
 
 // The shortcut must survive template application, including its execution protocol.
+test('X09 AC1.1: two real processes spend 2+1 of three repairs after a verified exit 126', t => {
+  const { replay } = require('../../agent-runner/__tests__/autonomy-replay.helpers');
+  const { probeBudget } = require('../../agent-runner/__tests__/autonomy-baseline.helpers');
+  const result = probeBudget(replay(t, 'local'));
+  assert.equal(result.first, 2);
+  assert.equal(result.second, 1);
+  assert.equal(result.persisted, 3);
+  assert.equal(result.passed, false);
+  t.diagnostic('cumulative repair budget ' + result.first + '+' + result.second + '=' + result.persisted);
+});
+
+test('X09 AC1.2: resume runs every suite before and after the remaining repair without regenerating', async () => {
+  const calls = [];
+  const target = { maxRepairs: 3, tests: ['unit', 'e2e'] };
+  const result = await runCycle(target, async (stage, name, round) => {
+    calls.push([stage, name, round]);
+    return { exitCode: stage === 'test' && name === 'unit' && round < 3 ? 1 : 0 };
+  }, { generated: true, repairs: 2 });
+  assert.deepEqual(calls, [['test','unit',2], ['test','e2e',2], ['repair',null,3], ['test','unit',3], ['test','e2e',3]]);
+  assert.deepEqual(result, { status: 'TESTS_PASSED', repairs: 3 });
+  const exhausted = await runCycle(target, async stage => {
+    assert.equal(stage, 'test');
+    return { exitCode: 1 };
+  }, { generated: true, repairs: 3 });
+  assert.deepEqual(exhausted, { status: 'FAILED', repairs: 3 });
+});
+
+test('X09 AC1.3: history is bound to the task, owning step and selected scope, not the last result summary', () => {
+  const { restoreCycle } = require('../qa-auto-history');
+  const binding = { task_id: 'sample', step_id: 'S1', scope: 'project', config_digest: 'a'.repeat(64), specs_digest: 'b'.repeat(64) };
+  const base = { ...binding, command: ['node', 'driver.js'] };
+  const pair = (stage, round, patch = {}) => ['started', 'completed'].map(status => 'QA_AUTO_EVENT=' + JSON.stringify({
+    ...base, stage, name: stage, round, status, ...patch,
+    ...(status === 'completed' ? { exit_code: 0, head_sha: 'f'.repeat(40),
+      evidence: 'evidence/qa-auto-' + round + '.log sha256=' + 'd'.repeat(64) } : {}),
+  }));
+  function state(a, b = []) {
+    const refs = (id, items, start = 0) => items.map((_, i) => ({ step_id: id, index: i + start }));
+    return { task_id: 'sample', steps: [{ id: 'S1', evidence: a }, { id: 'S2', evidence: b }],
+      evidence_order: [...refs('S1', a.slice(0,2)), ...refs('S2',b), ...refs('S1',a.slice(2),2)] };
+  }
+  const done = [...pair('generate', 0), ...pair('repair', 1)];
+  const other = pair('generate', 0, { step_id: 'S2' });
+  const history = state([...done, 'QA_AUTO_RESULT={"repairs":0}', ...pair('generate', 0, { scope: 'module:shop' })], other);
+  const resumed = restoreCycle(history, binding, () => true);
+  assert.equal(resumed.repairs, 1);
+  assert.equal(resumed.generated, true);
+  assert.equal(resumed.logs.length, 2);
+  for (const change of [{ specs_digest: 'c'.repeat(64) }, { config_digest: 'd'.repeat(64) }]) {
+    assert.throws(() => restoreCycle(history, { ...binding, ...change }, () => true), /drift/i);
+  }
+  for (const trail of [[pair('repair', 2)[0]], pair('repair', 2, { status: 'unknown' })]) {
+    assert.throws(() => restoreCycle(state([...done, ...trail]), binding, () => true), /unknown|unresolved/i);
+  }
+  assert.throws(() => restoreCycle(state([...done, ...other]), binding, () => true));
+  assert.throws(() => restoreCycle(state([...done, 'QA_AUTO_EVENT={broken']), binding, () => true));
+  assert.throws(() => restoreCycle(history, binding, () => false), /log/i);
+  assert.throws(() => restoreCycle({ ...history, evidence_order: [] }, binding, () => true));
+  assert.throws(() => restoreCycle(history, { ...binding, task_id: 'another' }, () => true));
+});
+
+test('X09 AC1.4: verify the referenced bytes and never run a waiting step', t => {
+  const { verifyLog } = require('../qa-auto-history');
+  const crypto = require('node:crypto');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'x09-log-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const name = 'qa-auto-' + crypto.randomUUID() + '.log';
+  const ref = 'evidence/' + name + ' sha256=' + crypto.createHash('sha256').update('ok').digest('hex');
+  assert.equal(verifyLog(dir, ref), false);
+  fs.writeFileSync(path.join(dir, name), 'ok');
+  assert.equal(verifyLog(dir, ref), true);
+  assert.equal(verifyLog(dir, ref.replace('evidence/', 'evidence/../')), false);
+  fs.writeFileSync(path.join(dir, name), 'changed');
+  assert.equal(verifyLog(dir, ref), false);
+  const ctx = { worktree: '/tmp/wt', projectRoot: '/tmp/repo', branch: 'feature/qa' };
+  const state = { worktree: ctx.worktree, project_root: ctx.projectRoot, branch: ctx.branch,
+    status: 'running', task_type: 'mutation', steps: [{ id: 'S1', status: 'pending', replay: 'verify_first', awaiting_user: true }] };
+  assert.throws(() => validateBinding(ctx, state, 'S1'));
+});
+
 test('TC-QAUTO-001 template distribution includes the auto protocol and executable route', () => {
   const root = path.resolve(__dirname, '../../../..');
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'infra/templates/agent/template.manifest.json'), 'utf8'));
