@@ -151,6 +151,7 @@ function validateState(inputState, expectedTaskId) {
     && (typeof state.remote !== 'object' || Array.isArray(state.remote))) {
     throw new Error('invalid task state: remote binding must be an object');
   }
+  if (state.delivery !== undefined) require('../shared/delivery-ledger').validateDelivery(state.delivery, expectedTaskId);
   if (!TASK_STATUSES.has(state.status)) {
     throw new Error(`invalid task state: unsupported status ${state.status}`);
   }
@@ -885,6 +886,7 @@ function runMutationCompletionGuard(state, dependencies = {}) {
 
 function completionBlockers(state) {
   const blockers = [];
+  if (state.delivery && !require('../shared/delivery-ledger').complete(state)) blockers.push('delivery');
   for (const step of state.steps) {
     if (step.status !== 'done') blockers.push(step.id);
     else if (!step.evidence.length) blockers.push(`${step.id}:evidence`);
@@ -941,12 +943,17 @@ function finishTask(options) {
       const blockers = completionBlockers(state);
       if (blockers.length > 0) return incompleteTaskResult(taskId, blockers);
       if (state.task_type === 'mutation' && (!guardPassed
+        || JSON.stringify(state.delivery) !== JSON.stringify(precheck.delivery)
         || !isSamePath(state.project_root, precheck.project_root))) {
         return {
           status: 'BLOCKED',
           taskId,
           nextAction: 'Task state changed while the completion guard ran; retry finish.',
         };
+      }
+      if (state.delivery) {
+        state.delivery_summary = require('../shared/delivery-ledger').exportSummary(
+          state, options.config || loadConfig({ repoRoot: state.project_root }), Date.parse(nowIso(options.now)));
       }
       state.status = 'completed';
       state.current_step = '';
@@ -961,6 +968,7 @@ function finishTask(options) {
       goal: state.goal,
       stepCount: state.steps.length,
       acceptanceCount: state.acceptance_criteria.length,
+      ...(state.delivery_summary ? { deliverySummary: state.delivery_summary } : {}),
     };
     try {
       removeOwnedTask({
@@ -1979,6 +1987,7 @@ function main(argv = process.argv.slice(2)) {
     const result = finishTask({ ...context, taskId: cli.taskId });
     console.log(`STATUS=${result.status}`);
     console.log(`TASK_ID=${result.taskId}`);
+    if (result.deliverySummary) console.log('DELIVERY_SUMMARY=' + JSON.stringify(result.deliverySummary));
     if (result.blockers) console.log(`BLOCKERS=${result.blockers.join(',')}`);
     if (result.guardOutput) console.log(`GUARD_OUTPUT=${result.guardOutput.replace(/\s+/gu, ' ').trim()}`);
     if (result.reason) console.log(`REASON=${result.reason}`);
@@ -2030,6 +2039,7 @@ module.exports = {
   selectTaskState,
   transitionTaskPhase,
   validateState,
+  withTaskLock,
   writeAtomicState,
 };
 

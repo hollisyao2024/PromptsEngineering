@@ -1576,7 +1576,7 @@ function printSummary(
 
 // ==================== 主流程 ====================
 
-function mergeLocalDelivery({ config, args, mainRepoRoot, mainWorkspacePath, baseBranch }) {
+async function mergeLocalDelivery({ config, args, mainRepoRoot, mainWorkspacePath, baseBranch, authority }) {
   const branch = getCurrentBranch();
   if (!branch || branch === baseBranch) throw new Error('Local QA merge requires a feature worktree');
   const releaseConfig = config.release || {};
@@ -1606,11 +1606,19 @@ function mergeLocalDelivery({ config, args, mainRepoRoot, mainWorkspacePath, bas
       console.log('STATUS=DRY_RUN');
       return;
     }
-    if (!alreadyMerged) {
+    const delivery = authority === undefined ? null : require('../shared/delivery-ledger').beginDelivery(
+      authority, 'merge', repoRoot, branch, baseBranch, args => runGit(args, { capture: true }).trim(), 'local');
+    const forward = () => {
       checkMergeWorktrees(repoRoot, mainWorkspacePath);
-      if (read(['rev-parse', 'HEAD']) !== baseSha) throw new Error('Base changed after QA');
+      if (read(['rev-parse', 'HEAD']) !== receipt.base_sha) throw new Error('Base changed after QA');
       runGit(['merge', '--ff-only', headSha], { cwd: mainWorkspacePath });
-    }
+    };
+    if (delivery) {
+      if (delivery.binding.head !== headSha) throw Error('DELIVERY_DRIFT local head');
+      await require('./qa-recovery').localForward(delivery.journal,
+        { ...delivery.binding, base: receipt.base_sha, git: read, forward });
+      delivery.journal.permission();
+    } else if (!alreadyMerged) forward();
     if (read(['rev-parse', 'HEAD']) !== headSha) throw new Error('Local merge verification failed');
     const cleanup = cleanupWorktree(branch, mainRepoRoot, { expectedHead: headSha });
     if (!cleanup.deferred) removeSession(config, mainRepoRoot, branch);
@@ -1650,7 +1658,7 @@ async function main(authority) {
     }
 
     if (config.git?.mode === 'local') {
-      return mergeLocalDelivery({ config, args, mainRepoRoot, mainWorkspacePath, baseBranch });
+      return await mergeLocalDelivery({ config, args, mainRepoRoot, mainWorkspacePath, baseBranch, authority });
     }
 
     // Step 2: 加载 GH_TOKEN
@@ -1750,7 +1758,7 @@ async function main(authority) {
 
     // 多机协作：合并前只读断言本机仍是该任务的远端持有者（不刷新心跳、不写远端）。
     // task.remote 关闭时不访问远端；PR 已合并的恢复收尾不再拦截。
-    if (!resumedMerge) {
+    if (!resumedMerge || authority !== undefined) {
       const { runtimeContext } = require('../agent-runner/agent-task');
       const { enforceRemoteClaim, formatRemoteLines, remoteNextAction } = require('../agent-runner/task-remote');
       const remoteClaim = enforceRemoteClaim({ context: runtimeContext(repoRoot) });
@@ -1797,7 +1805,26 @@ async function main(authority) {
         console.warn(`\x1b[33m主仓库同步延后：${error.message}\x1b[0m`);
       }
     };
-    const ghMerged = resumedMerge
+    const mainGit = command => runGit(command, { capture: true, cwd: mainWorkspacePath }).trim();
+    const delivery = authority === undefined ? null : require('../shared/delivery-ledger').beginDelivery(
+      authority, 'merge', repoRoot, currentBranch, baseBranch, args => runGit(args, { capture: true }).trim(), 'remote');
+    let confirmed;
+    if (delivery) {
+      if (getGitHubBackend().mode !== 'api' || delivery.binding.head !== qaReceipt.head_sha
+          || mainGit(['branch','--show-current']) !== baseBranch) throw Error('DELIVERY_DRIFT merge context');
+      const opened = delivery.journal.get('pr');
+      if (opened && opened.pr !== pr.number) throw Error('DELIVERY_DRIFT pull request');
+      // An uncertain remote merge is never a signal to issue a second,
+      // local squash. Recover through the same receipt and PR identity.
+      confirmed = await require('./qa-recovery').recoverMerge(delivery.journal, {
+        ...delivery.binding, base: qaReceipt.base_sha, pr,
+        findMerged: () => findMergedPullRequest(currentBranch, { headSha: qaReceipt.head_sha, baseBranch }),
+        findOpen: () => findOpenPR(currentBranch),
+        merge: () => tryGhMerge(pr.number, { expectedHeadSha: qaReceipt.head_sha, pr }),
+      });
+      delivery.journal.permission();
+    }
+    const ghMerged = Boolean(confirmed) || resumedMerge
       || await tryGhMerge(pr.number, { expectedHeadSha: qaReceipt.head_sha, pr });
 
     if (ghMerged) {
@@ -1853,7 +1880,20 @@ async function main(authority) {
     const versionFile = releaseConfig.versionFile || 'package.json';
     const changelogFile = releaseConfig.changelogFile || 'CHANGELOG.md';
     const tagPrefix = releaseConfig.tagPrefix || 'v';
-    if (resumedMerge && (shouldBumpVersion || shouldUpdateChangelog)) {
+    const prepared = delivery?.journal.get('commit')?.target;
+    if (delivery) {
+      require('./qa-recovery').verifyMergedTree(mainGit, confirmed, delivery.binding.tree);
+      const expected = prepared?.sha || confirmed.mergeCommitSha;
+      if (mainGit(['rev-parse','HEAD']) !== expected
+          || (prepared && (prepared.parent !== confirmed.mergeCommitSha
+            || mainGit(['rev-parse','HEAD^']) !== prepared.parent || mainGit(['rev-parse','HEAD^{tree}']) !== prepared.tree))
+          || (shouldCreateTag && !shouldBumpVersion)
+          || (prepared && Boolean(prepared.tag) !== shouldCreateTag)) throw Error('DELIVERY_DRIFT release');
+      if (!prepared && (shouldBumpVersion || shouldUpdateChangelog)) {
+        delivery.journal.prepare({ sha: confirmed.mergeCommitSha, tree: delivery.binding.tree, pr: pr.number });
+      }
+    }
+    if (!prepared && resumedMerge && (shouldBumpVersion || shouldUpdateChangelog)) {
       // A resumed merge may only run release steps when base still sits on the
       // PR merge commit; otherwise an earlier attempt may already have released.
       const baseHead = runGit(['rev-parse', 'HEAD'], { capture: true, cwd: mainWorkspacePath }).trim().toLowerCase();
@@ -1870,7 +1910,8 @@ async function main(authority) {
     const releaseNote = await getPrTitle(pr.number) || pr.title || 'QA merge';
     const releaseFiles = [];
 
-    if (shouldBumpVersion) {
+    if (!prepared && shouldBumpVersion) {
+      delivery?.journal.permission();
       const versionFilePath = path.join(mainWorkspacePath, versionFile);
       const pkg = JSON.parse(fs.readFileSync(versionFilePath, 'utf8'));
       const currentVersion = pkg.version;
@@ -1892,7 +1933,8 @@ async function main(authority) {
       console.log('\x1b[36m  跳过版本递增（release.bumpVersion=false；可用 --bump-version 开启）\x1b[0m');
     }
 
-    if (shouldUpdateChangelog) {
+    if (!prepared && shouldUpdateChangelog) {
+      delivery?.journal.permission();
       insertChangelogEntry(mainWorkspacePath, newVersion || 'unversioned', releaseNote, changelogFile);
       releaseFiles.push(changelogFile);
       console.log('\x1b[32m  CHANGELOG.md 已更新\x1b[0m');
@@ -1904,6 +1946,7 @@ async function main(authority) {
 
     // Step 16: commit + optional tag
     if (releaseFiles.length > 0) {
+      delivery?.journal.permission();
       commitReleaseAndTag(
         mainWorkspacePath,
         newVersion,
@@ -1923,8 +1966,16 @@ async function main(authority) {
     }
 
     // Step 17: 先完成所有 base/tag push，再复核远端，最后才清理恢复状态。
-    const tagName = shouldCreateTag && newVersion ? `${tagPrefix}${newVersion}` : '';
-    pushMainAndTag(mainWorkspacePath, tagName, baseBranch);
+    const tagName = prepared?.tag || (shouldCreateTag && newVersion ? tagPrefix + newVersion : '');
+    if (delivery) {
+      const target = prepared || { sha: mainGit(['rev-parse','HEAD']), tree: mainGit(['rev-parse','HEAD^{tree}']),
+        parent: confirmed.mergeCommitSha, tag: tagName };
+      if (releaseFiles.length > 0) {
+        if (mainGit(['rev-parse','HEAD^']) !== confirmed.mergeCommitSha) throw Error('DELIVERY_DRIFT release parent');
+        delivery.journal.prepared(target);
+      } else if (!prepared && target.sha !== confirmed.mergeCommitSha) throw Error('DELIVERY_DRIFT main');
+      await require('../shared/delivery-refs').publishRefs(delivery.journal, { git: mainGit, target, baseBranch });
+    } else pushMainAndTag(mainWorkspacePath, tagName, baseBranch);
     console.log(
       tagName
         ? `\x1b[32m  已推送 ${baseBranch} + tag 到远端\x1b[0m`
@@ -1934,7 +1985,14 @@ async function main(authority) {
     console.log(`\x1b[32m  远端复核通过：${baseBranch}=${verifiedBase.remoteSha}\x1b[0m`);
 
     let remoteCleanup;
-    if (strategy === 'local') {
+    if (delivery) {
+      await require('../shared/delivery-refs').removeFeature(delivery.journal, {
+        ...delivery.binding, git: mainGit,
+        remove: () => deleteRemoteFeatureBranch(currentBranch, baseBranch, qaReceipt.head_sha),
+      });
+      delivery.journal.permission();
+      remoteCleanup = { deleted: true };
+    } else if (strategy === 'local') {
       remoteCleanup = await closeAndCleanup(currentBranch, pr, localCommitMsg, {
         baseBranch,
         expectedHeadSha: qaReceipt.head_sha,
@@ -1960,7 +2018,7 @@ async function main(authority) {
     }
     if (!cleanupResult.deferred) removeSession(config, mainRepoRoot, currentBranch);
 
-    if (isInWorktree) switchVscodeWindow(mainRepoRoot);
+    if (isInWorktree && !delivery) switchVscodeWindow(mainRepoRoot);
 
     if (!cleanupResult.deferred) {
       const branchDeleteResult = deleteLocalBranch(currentBranch, mainWorkspacePath);
@@ -1979,7 +2037,7 @@ async function main(authority) {
     }
 
     ensurePrimaryWorkspaceOnMain(mainWorkspacePath, baseBranch);
-    if (!cleanupResult.deferred) {
+    if (!delivery && !cleanupResult.deferred) {
       cleanupOrphanWorktreeDirs(mainRepoRoot);
       cleanupOrphanSessions(mainRepoRoot);
       const containerCleanup = cleanupContainerStorage({ cwd: mainWorkspacePath, options: { apply: true } });
@@ -2001,6 +2059,7 @@ async function main(authority) {
     printCleanupSummary(mainRepoRoot, baseBranch);
   } catch (error) {
     console.error(`\x1b[31m/qa merge 失败: ${error.message}\x1b[0m`);
+    if (authority !== undefined) { process.exitCode = 1; return; }
     process.exit(1);
   }
 }

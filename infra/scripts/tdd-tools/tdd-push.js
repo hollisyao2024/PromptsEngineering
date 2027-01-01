@@ -381,9 +381,14 @@ async function main(authority) {
     }
     assertSessionCanResume(lifecycleConfig, mainRoot, branch);
 
+    const git = args => runGit(args, { capture: true }).trim();
+    const delivery = authority === undefined ? null : require('../shared/delivery-ledger').beginDelivery(
+      authority, 'push', repoRoot, branch, baseBranch, git, local ? 'local' : 'remote');
     const autoCommitResult = autoCommitWorkingTreeIfNeeded(branch, {
       dryRun: cliArgs.dryRun,
-      committedOnly: cliArgs.committedOnly,
+      // The autonomous policy only admits a frozen worktree. Never stage
+      // an edit which appeared after the permission check.
+      committedOnly: Boolean(delivery) || cliArgs.committedOnly,
     });
     const reviewDecision = analyzeReviewGate({
       baseBranch: reviewBaseBranch,
@@ -393,6 +398,11 @@ async function main(authority) {
     reviewDecision.modelReview = loadRecordedModelReview();
 
     if (local) {
+      if (delivery) {
+        const { head, tree } = delivery.binding;
+        await delivery.journal.perform('commit', { sha: head, tree },
+          () => git(['rev-parse', 'HEAD']) === head ? 'MATCH' : 'DRIFT');
+      }
       printReviewDecision(reviewDecision);
       console.log(`STATUS=${cliArgs.dryRun ? 'DRY_RUN' : 'OK'}\nPUSH_STATUS=LOCAL_ONLY\nNEXT_ACTION=pnpm agent -- qa plan`);
       return;
@@ -436,10 +446,17 @@ async function main(authority) {
       console.log('\x1b[36m优先使用项目 GH_TOKEN，通过 GitHub REST API 创建/更新 PR\x1b[0m');
     }
 
-    pushBranch();
-
+    if (!delivery) pushBranch();
     const commits = collectBranchCommits(baseBranch);
-    const prResult = await ensurePullRequest({ branch, baseBranch, reviewDecision, backend, commits });
+    const create = () => ensurePullRequest({ branch, baseBranch, reviewDecision, backend, commits });
+    let prResult;
+    if (delivery) {
+      const { publishFeature, readPull } = require('../shared/delivery-refs');
+      if (backend.mode !== 'api') throw Error('DELIVERY_UNKNOWN GitHub API required');
+      prResult = await publishFeature(delivery.journal, { ...delivery.binding, git, create,
+        push: () => git(['push', 'origin', delivery.binding.head + ':refs/heads/' + branch]),
+        find: () => readPull(backend, branch, delivery.binding.head) });
+    } else prResult = await create();
     console.log(`\u001b[32m✓ PR ${prResult.status === 'created' ? '已创建' : '已存在'}：${prResult.pr.url}\u001b[0m`);
     printReviewDecision(reviewDecision);
 
@@ -456,6 +473,11 @@ async function main(authority) {
     console.log(`\u001b[32m/tdd push 完成：代码已推送到远端。\u001b[0m`);
   } catch (error) {
     console.error(`\u001b[31m/tdd push 失败: ${error.message}\u001b[0m`);
+    if (authority !== undefined) {
+      console.log('STATUS=BLOCKED\nNEXT_ACTION=Verify the delivery record and remote state before retrying.');
+      process.exitCode = 1;
+      return;
+    }
     const remoteUrl = getRemoteUrl();
     console.log('STATUS=BLOCKED');
     console.log(`NEXT_ACTION=${buildFailureNextAction({ error, remoteUrl, branch })}`);
