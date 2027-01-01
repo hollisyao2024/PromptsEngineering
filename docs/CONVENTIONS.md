@@ -292,6 +292,12 @@ key 按本机项目、规则、对象和原因去重。observedRevision、eviden
 
 任务测试日志在检查时按最新有序 TEST_SCOPE_DECISION 和后续 TEST_SCOPE_RESULT 复算摘要。严格检查目前识别 Node 测试运行器的完整计数，缺失、空跑、跳过和未知格式不能作为自动通过依据。旧手动门禁的测试运行器支持范围不变。结果指向当前任务的短期证据，结项后无法依赖已清理的文件。
 
+### 模板源与自主交付证据
+
+模板源和启用 autonomy 的消费项目在原有 `qa verify` 裁决后输出 `AUTONOMY_EVIDENCE=PASS|BLOCKED`。消费项目检查任务验收、平台、报告和最新测试日志。模板源核对测试范围并在临时目录安装模板、检查分发、执行只读命令、验证收敛和清理。AUTONOMY_INSTALLED 表示核对过的覆盖写入文件数，CONTRACTS 表示必需的命令入口数。此过程不接入实际项目或远端服务。
+
+既有 QA_VERIFY_BLOCK 和 QA_VERDICT 仍按原规则执行。首版只有 QA_VERDICT=PASS 且自主证据通过时才写入 assertions 摘要。PASS_WITH_RISK 保留原手动语义。自主合并前重新读取证据，要求任务、提交和摘要一致，随后仍复验 QA 回执、主干及远端引用。旧回执缺少摘要时需要重新验证。
+
 ### 客户端与服务端快捷命令
 
 用户快捷命令与模板稳定入口如下；执行命令从模板默认配置与目标项目稀疏 `agent.config.json` 的合并结果读取，项目可在任意叶级覆盖：
