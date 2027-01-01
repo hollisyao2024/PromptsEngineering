@@ -102,14 +102,17 @@ function resolveInvocation(kind, args, config, cwd) {
   const target = args[1].slice(6);
   const deploy = action !== 'env-check';
   const { commandForAction } = require('../ops-tools/ops-run');
-  const command = commandForAction(config, {}, action, target);
+  const raw = commandForAction(config, {}, action, target);
+  if (deploy && (!['test','staging'].includes(target) || !raw.endsWith(' {source_args}')
+    || config.git?.mode === 'local')) throw Error('Unpinned destination');
+  const command = deploy ? raw.slice(0, -' {source_args}'.length) : raw;
   // Only a pinned, single entry file. No shell expansion, wrappers, extra
   // arguments or unclassified project commands in autonomous mode.
   const match = /^node ((?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(?:js|cjs|mjs))$/.exec(command);
   if (!match || (deploy && config.ops?.deployEnabled !== true)) throw Error('Unknown command');
   const script = fileHash(cwd, match[1]);
   if (!script || git(cwd, 'ls-files', '--error-unmatch', '--', match[1]) !== match[1]) throw Error('Untracked command');
-  return { effects: [deploy ? 'deploy' : 'verify-environment'], target, script: digest([command, script]) };
+  return { effects: deploy ? ['deploy','verify-environment'] : ['verify-environment'], target, script: digest([raw, script]) };
 }
 
 function result(intent, decision) {
