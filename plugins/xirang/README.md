@@ -2,7 +2,7 @@
 
 The current version is declared in [plugin.json](plugin.json) and [.claude-plugin/plugin.json](.claude-plugin/plugin.json); their versions must match. Historical test results below apply only to the versions and environments stated.
 
-Four skills for local AI coding projects: adopt Xirang, start isolated tasks, resume work, and verify delivery. Skills define the workflows; the plugin packages them for installation and updates; the project template supplies the CLI, rules, ownership baselines, and lifecycle gates.
+Seven skills cover adoption, task startup, recovery, delivery checks, triage, feature verification and workflow evaluation. The project template supplies the CLI, rules, ownership baselines and lifecycle gates.
 
 Requires local project files and a shell, Git, Node.js, and pnpm. This skills-only package has no MCP server, hooks, telemetry service, or automatic agent scheduler. Installing it does not install the project template or authorize commits, pushes, or merges.
 
@@ -15,7 +15,7 @@ claude plugin install xirang@xirang-plugins
 
 For Codex CLI installation and removal, see the [online guide](https://github.com/hollisyao2024/PromptsEngineering/blob/main/docs/guides/plugin-quickstart.md). Public-directory approval is a separate result. A web chat without local execution cannot run these workflows.
 
-给支持本地项目文件和 shell 的 AI 编程环境增加四个入口：接入息壤、启动隔离任务、恢复任务、检查或完成交付。插件复用目标项目 CLI；不包含完整模板、MCP 服务、hook 或自动代理调度。
+为可读取本地项目并使用 shell 的 AI 编程环境提供七个技能。插件复用项目 CLI。安装不启动调度器，不注册 hook 或 MCP 服务。
 
 | 技能 | 使用提示 |
 | --- | --- |
@@ -23,6 +23,11 @@ For Codex CLI installation and removal, see the [online guide](https://github.co
 | xirang-task | 用息壤启动一个独立任务，先明确验收 |
 | xirang-resume | 恢复息壤任务 demo-a，先核实未知结果 |
 | xirang-deliver | 只读检查 demo-a 的交付条件 |
+| xirang-triage | 对照反馈版本、主干和现有任务，只读分诊 |
+| xirang-verify | 按已授权测试环境复验保存设置，重启后读回 |
+| xirang-eval | 用脱敏场景比较新旧技能，列出缺少的验证 |
+
+项目缺少对应命令时先说明缺口。评估技能可先整理脱敏样本，只有已安装相应评估器并获得授权后才能运行。离线通过不证明真实模型或生产环境已验证。
 
 Claude Code 的完整技能名形如 `/xirang:xirang-setup`。其他宿主按其技能发现界面使用，优先自然语言描述目标。需要用户授权的交付动作不会由安装自动执行。
 
@@ -42,7 +47,7 @@ node scripts/inspect-project.cjs --project "<已有目录>"
 
 Claude Code：从完整息壤仓库注册其市场，再安装 `xirang@xirang-plugins`；本地试验也可使用宿主支持的 plugin-dir 入口。OpenAI：仓库级 `.agents/plugins/marketplace.json` 指向同一目录，可在支持本地市场的客户端中发现并安装。解压 ZIP 本身不会自动注册市场。
 
-完整安装、移除、验证范围与演练见源仓库的 `docs/guides/plugin-quickstart.md`，在线入口：[息壤 GitHub](https://github.com/hollisyao2024/PromptsEngineering)。不要为安装修改个人全局安全策略。安装后先核对宿主实际列出的四项技能。
+完整安装、移除、验证范围与演练见源仓库的 `docs/guides/plugin-quickstart.md`，在线入口：[息壤 GitHub](https://github.com/hollisyao2024/PromptsEngineering)。不要为安装修改个人全局安全策略。安装后先核对宿主实际列出的七项技能。
 
 ## 验证与许可边界
 

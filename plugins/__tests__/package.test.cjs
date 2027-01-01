@@ -29,14 +29,43 @@ test('both marketplaces resolve the same plugin and preserve manual installation
 test('ZIP is self-contained and executable after unpacking without its source repository',t=>{
   const f=fixture(t);fs.writeFileSync(path.join(f.plugin,'.env.local'),'PRIVATE_TEST_SENTINEL=secret');
   fs.mkdirSync(path.join(f.plugin,'node_modules'));fs.writeFileSync(path.join(f.plugin,'node_modules/leak'),'secret');
+  fs.mkdirSync(path.join(f.plugin,'hooks'));fs.writeFileSync(path.join(f.plugin,'hooks/hooks.json'),'{}');
+  fs.writeFileSync(path.join(f.plugin,'.mcp.json'),'{}');
   const report=packagePlugin({source:f.plugin,output:f.output});
   assert.ok(report.files.includes('plugin.json'));
   assert.ok(report.files.includes('LICENSE'), 'a redistributable archive must carry its license');
   assert.ok(report.files.includes('PRIVACY.md'), 'the archive must carry the privacy policy its manifest declares');
   assert.ok(!report.files.some(p=>/\.env|node_modules/u.test(p)));
   const unpacked=path.join(f.root,'unpacked');fs.mkdirSync(unpacked);
-  const unzip=spawnSync('unzip',['-q',f.output,'-d',unpacked],{encoding:'utf8'});assert.equal(unzip.status,0,unzip.stderr);
+  const unzip=process.platform==='win32'
+    ? spawnSync(path.join(process.env.SystemRoot || 'C:\\Windows','System32','tar.exe'),['-xf',f.output,'-C',unpacked],{encoding:'utf8',windowsHide:true})
+    : spawnSync('unzip',['-q',f.output,'-d',unpacked],{encoding:'utf8'});assert.equal(unzip.status,0,unzip.stderr);
   assert.deepEqual(collectFiles(unpacked),report.files);
+  // Keep the independent expected set outside the packer's allowlist.
+  const expected=['xirang-setup','xirang-task','xirang-resume','xirang-deliver','xirang-triage','xirang-verify','xirang-eval'];
+  const names=fs.readdirSync(unpacked,{recursive:true}).filter(p=>fs.statSync(path.join(unpacked,p)).isFile())
+    .map(p=>p.split(path.sep).join('/')).sort();
+  assert.deepEqual(names,['plugin.json','.claude-plugin/plugin.json','README.md','PRIVACY.md','LICENSE',
+    'references/workflow.md','scripts/inspect-project.cjs','assets/icon.svg',...expected.map(n=>'skills/'+n+'/SKILL.md')].sort());
+  for(const name of names) {
+    const bytes=fs.readFileSync(path.join(unpacked,name));
+    assert.deepEqual(bytes,fs.readFileSync(path.join(f.plugin,name)));
+    assert.doesNotMatch(bytes.toString('utf8'),/PRIVATE_TEST_SENTINEL/u);
+  }
+  const portable=JSON.parse(fs.readFileSync(path.join(unpacked,'plugin.json')));
+  const claude=JSON.parse(fs.readFileSync(path.join(unpacked,'.claude-plugin/plugin.json')));
+  assert.equal(portable.version,claude.version);
+  assert.notEqual(portable.version,'0.1.3');
+  assert.equal(portable.extensions['com.openai'].onboardingSkill,'./skills/xirang-setup/SKILL.md');
+  for(const name of expected){
+    const entry=path.join(unpacked,'skills',name,'SKILL.md');
+    const text=fs.readFileSync(entry,'utf8');
+    assert.equal(text.match(/^name: (.*)$/mu)?.[1],name);
+    for(const [,target] of text.matchAll(/\]\(([^)]+)\)/gu)){
+      const rel=path.relative(unpacked,path.resolve(path.dirname(entry),target.split('#')[0])).split(path.sep).join('/');
+      assert.ok(names.includes(rel),name+' missing local resource');
+    }
+  }
   assert.equal(fs.readFileSync(path.join(unpacked,'LICENSE'),'utf8'),
     fs.readFileSync(path.resolve(source,'../../LICENSE'),'utf8'));
   const target=path.join(f.root,'target');fs.mkdirSync(target);
@@ -50,6 +79,13 @@ test('ZIP is self-contained and executable after unpacking without its source re
       assert.ok(fs.existsSync(path.resolve(path.dirname(entry),relative)),skill+': '+relative);
     }
   }
+});
+test('skill identity mismatch stops distribution before archive creation',t=>{
+  const f=fixture(t);
+  const name=path.join(f.plugin,'skills/xirang-task/SKILL.md');
+  fs.writeFileSync(name,fs.readFileSync(name,'utf8').replace('name: xirang-task','name: xirang-setup'));
+  assert.throws(()=>packagePlugin({source:f.plugin,output:f.output}),/skill identity/u);
+  assert.ok(!fs.existsSync(f.output));
 });
 test('privacy policy URL resolves to the packaged policy on the official main branch',()=>{
   const claude=JSON.parse(fs.readFileSync(path.join(source,'.claude-plugin/plugin.json')));

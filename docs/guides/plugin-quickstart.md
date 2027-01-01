@@ -2,13 +2,13 @@
 
 [首页](../../README.md) · [English overview](../../README.en.md) · [模板接入](quickstart.md) · [并行协作](parallel-collaboration.md) · [完整参考](template-reference.md) · [试用记录表](../promotion/trial-feedback.md)
 
-插件提供四个工作入口，实际项目仍使用息壤自己的 CLI、任务状态与规则。源码包在 [plugins/xirang](../../plugins/xirang/README.md)，适用于可以读写项目文件并执行本地命令的环境。
+插件提供七个工作入口，实际项目仍使用息壤自己的 CLI、任务状态与规则。源码包在 [plugins/xirang](../../plugins/xirang/README.md)，适用于可以读写项目文件并执行本地命令的环境。
 
 当前版本以所选源码中的 [portable 清单](../../plugins/xirang/plugin.json) 和 [Claude Code 清单](../../plugins/xirang/.claude-plugin/plugin.json) 为准，两份版本应一致；历史版本的验证结果见文末，不自动外推到当前版本或其他客户端。
 
 ## 先确认安装对象
 
-- **插件安装**：让 AI 能发现四项工作流程。
+- **插件安装**：让 AI 能发现七项工作流程。
 - **项目接入**：给目标项目安装规则、CLI 与更新基线，须另行预演和应用。
 - **任务交付**：在项目内完成实现、验证、QA 和合并。
 
@@ -32,7 +32,7 @@ claude plugin marketplace add "/息壤源绝对路径"
 claude plugin install xirang@xirang-plugins
 ```
 
-按宿主提示刷新插件或新建会话，在技能列表核对 `xirang-setup`、`xirang-task`、`xirang-resume`、`xirang-deliver`。Claude Code 的调用名形如 `/xirang:xirang-setup`。
+按宿主提示刷新插件或新建会话，在技能列表核对 `xirang-setup`、`xirang-task`、`xirang-resume`、`xirang-deliver`、`xirang-triage`、`xirang-verify`、`xirang-eval`。Claude Code 的调用名形如 `/xirang:xirang-setup`。
 
 远端分发入口为官方息壤 GitHub 仓库；本地版本验证稳定后，可按 Claude Code 的市场命令使用 `hollisyao2024/PromptsEngineering`。这是项目自建市场，不是官方市场收录。
 
@@ -60,7 +60,7 @@ codex plugin add xirang@xirang-plugins
 codex -c 'marketplaces.xirang-plugins.source_type="local"' -c 'marketplaces.xirang-plugins.source="/息壤源绝对路径"' plugin list --marketplace xirang-plugins --available --json
 ```
 
-成功输出应包含 `pluginId: xirang@xirang-plugins`、与所选源码清单一致的 `version` 和 `installPolicy: AVAILABLE`。若只有空列表，先确认市场是否被当前客户端加载；命令退出 0 不能当作插件已发现。安装后仍须核对四项技能是否实际可用。
+成功输出应包含 `pluginId: xirang@xirang-plugins`、与所选源码清单一致的 `version` 和 `installPolicy: AVAILABLE`。若只有空列表，先确认市场是否被当前客户端加载；命令退出 0 不能当作插件已发现。安装后仍须核对七项技能是否实际可用。
 
 移除：
 
@@ -94,6 +94,14 @@ codex plugin marketplace remove xirang-plugins
 同机换模型接手已有任务时，先交接任务 ID、worktree、分支和证据，原执行器停止写入；接手者读取规则后依次 `task resume`、`task context`，未知副作用先核实。Git 不自动同步任务状态、未提交内容、本机锁、胶囊或 QA 回执；跨电脑接手先按本机任务门禁登记或恢复任务，再恢复远端分支并重做本机 QA，不能把恢复技能当作自动下载状态。
 
 明确授权的交付仍按 `tdd sync → tdd push → qa plan → qa verify → qa merge` 推进，记录阶段转换和绑定最终 HEAD 的测试证据。合并后切回主 worktree 核对本地/远端主干，执行完成门禁并关闭任务；通过 `task exec` 留证时显式使用 `--cwd main`。步骤与异常处理见[并行教程收尾](parallel-collaboration.md#合并后在主-worktree-收尾)。插件安装不授权部署、市场提交或外部发布。
+
+## 分诊、验证和评估
+
+- xirang-triage 合并重复线索，复核用户版本与主干。有旧任务时先关联。
+- xirang-verify 根据功能描述查验收入口，复验实际操作、独立读回和反例。
+- xirang-eval 用脱敏的隔离样本比较旧流程与候选流程。先确认项目支持评估命令，区分离线结果和真实模型证据。
+
+新技能不会主动启用调度、安装模板或申请执行权限。
 
 ## 历史验证范围
 

@@ -81,7 +81,7 @@ pnpm agent -- template update "<目标目录>" --scope agent --initialize
 
 其他 AI 编程工具也可按相同协议接入，前提是能读取项目规则、操作文件并执行所需命令。实际兼容性取决于客户端能力与权限，已有入口也不代表所有版本组合均已验证。接入前按[工具接入检查](docs/guides/quickstart.md#工具接入检查)确认规则确实被加载、命令可以运行。
 
-轻量插件提供接入、启动任务、恢复、检查交付四项技能；Claude Code 与 OpenAI 本地市场清单指向同一份源码。当前版本以[插件清单](plugins/xirang/plugin.json)为准，安装步骤与历史验证范围见[插件上手](docs/guides/plugin-quickstart.md)。公共市场提交与审核状态需单独核实，插件安装也不代表目标项目已接入模板。
+轻量插件提供接入、启动任务、恢复、检查交付、分诊、验证与评估七项技能。Claude Code 与 OpenAI 本地市场清单指向同一份源码。当前版本以[插件清单](plugins/xirang/plugin.json)为准，安装步骤与历史验证范围见[插件上手](docs/guides/plugin-quickstart.md)。公共市场提交与审核状态需单独核实，插件安装也不代表目标项目已接入模板。
 
 ## 按需采用架构能力
 

@@ -2,11 +2,11 @@
 
 [用户上手](../docs/guides/plugin-quickstart.md) · [插件包说明](xirang/README.md)
 
-`xirang/` 是自包含的技能插件；当前版本以 [portable 清单](xirang/plugin.json) 和 [Claude Code 清单](xirang/.claude-plugin/plugin.json) 为准，两份版本须一致。两种入口共享四个技能及包内资源。根目录的两个 marketplace 文件负责发现，不写入已有项目的模板分发清单。
+`xirang/` 是自包含的技能插件；当前版本以 [portable 清单](xirang/plugin.json) 和 [Claude Code 清单](xirang/.claude-plugin/plugin.json) 为准，两份版本须一致。两种入口共享七个技能及包内资源。根目录的两个 marketplace 文件负责发现，不写入已有项目的模板分发清单。
 
 插件安装、项目首次接入、架构生成和任务交付是独立结果。首次接入使用已核实源中的 `template update "<目标>" --scope agent --initialize`，先预演、安装后复查；已接入项目更新仍走专属任务/worktree 中的官方 `template sync`。插件不捆绑 updater、不自动调度代理或同步状态，也不会因安装而获得项目权限，详见[用户上手](../docs/guides/plugin-quickstart.md)。
 
-维护者使用 Node、Git、`zip`（Windows 改用系统自带 `tar.exe`）、`unzip` 验证与打包。消费者运行项目探测器只需要 Node 和可用的 Git，不需要打包工具。
+维护者使用 Node、Git、`zip` 和 `unzip`（Windows 使用系统自带的 `tar.exe`） 验证与打包。消费者运行项目探测器只需要 Node 和可用的 Git，不需要打包工具。
 
 ```bash
 pnpm agent -- test --file plugins/__tests__/inspect-project.test.cjs -- node --test

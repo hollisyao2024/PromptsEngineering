@@ -5,7 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const {spawnSync} = require('node:child_process');
 
-const SKILLS = ['xirang-setup','xirang-task','xirang-resume','xirang-deliver'];
+const SKILLS = ['xirang-setup','xirang-task','xirang-resume','xirang-deliver','xirang-triage','xirang-verify','xirang-eval'];
 // Explicit payload prevents repository state, credentials and unrelated files entering a release.
 const PAYLOAD = ['plugin.json','.claude-plugin/plugin.json','README.md','LICENSE','PRIVACY.md','references/workflow.md',
   'scripts/inspect-project.cjs','assets/icon.svg',...SKILLS.map(name => `skills/${name}/SKILL.md`)];
@@ -42,6 +42,12 @@ function collectFiles(source) {
   for (const name of SKILLS) {
     const filename = `skills/${name}/SKILL.md`;
     const text = fs.readFileSync(path.join(root,filename),'utf8');
+    // The distributed skill directory and its public invocation name must agree.
+    const header = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/u)?.[1] || '';
+    const names = [...header.matchAll(/^name:\s*([a-z0-9-]+)\s*$/gmu)];
+    if (names.length !== 1 || names[0][1] !== name || !/^description:[ \t]+\S/mu.test(header)) {
+      throw new Error('skill identity does not match package path: '+filename);
+    }
     for (const [,target] of text.matchAll(/\]\(([^)]+)\)/gu)) {
       if (/^https?:/u.test(target)) continue;
       const relative = path.posix.normalize(path.posix.join(path.posix.dirname(filename),target.split('#')[0]));

@@ -81,7 +81,7 @@ Xirang uses repository files and CLI commands as the collaboration interface and
 
 Other AI coding tools can adopt the same protocol if they can read project rules, operate on files, and run the required commands. Compatibility depends on client capabilities and permissions; an entry point does not mean every client version has been tested. Use the [tool integration checks (Chinese)](docs/guides/quickstart.md#工具接入检查) to confirm that rules are loaded and commands work.
 
-A lightweight plugin provides four skills: adoption, task startup, recovery, and delivery checks. Claude Code and OpenAI local marketplace manifests point to the same source package. See the [plugin manifest](plugins/xirang/plugin.json) for the current version and [plugin setup and historical test scope (Chinese)](docs/guides/plugin-quickstart.md) for installation and past verification. Public marketplace submission and approval status require separate confirmation. Installing the plugin does not install the template into a target project.
+A lightweight plugin provides seven skills for adoption, task startup, recovery, delivery checks, triage, feature verification and workflow evaluation. Claude Code and OpenAI local marketplace manifests point to the same source package. See the [plugin manifest](plugins/xirang/plugin.json) for the current version and [plugin setup and historical test scope (Chinese)](docs/guides/plugin-quickstart.md) for installation and past verification. Public marketplace submission and approval status require separate confirmation. Installing the plugin does not install the template into a target project.
 
 ## Adopt architecture capabilities as needed
 
