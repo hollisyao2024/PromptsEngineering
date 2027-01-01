@@ -18,6 +18,7 @@ const {
 
 const USAGE = [
   'Usage: pnpm agent -- qa paths',
+  '       pnpm agent -- qa paths --find <description> [--cli] [--json]',
   '',
   '只读校验 PRD 原子 AC 表与 docs/qa-modules/<域>/PATHS.md 路径模型，输出 AC → 转移 → 路径 → TC 覆盖矩阵。',
   '存在任何违规时 STATUS=BLOCKED 并以非零退出码结束；不创建目录，不运行测试。',
@@ -261,11 +262,18 @@ function formatPathsReport(analysis) {
 }
 
 function main() {
+  const argv = process.argv.slice(2);
+  if (argv.includes('--find')) {
+    process.exitCode = require('./qa-feature-map').runLookup(resolveRepoRoot({ scriptDir: __dirname }), argv);
+    return;
+  }
   const analysis = analyzeSpec({ repoRoot: resolveRepoRoot({ scriptDir: __dirname }) });
   console.log(formatPathsReport(analysis).join('\n'));
   // 不调用 process.exit：输出较大时管道写入可能尚未排空。
   process.exitCode = analysis.status === 'OK' ? 0 : 1;
 }
+
+module.exports = { analyzeSpec, buildMatrix, computeCoverage, formatPathsReport, formatViolation };
 
 if (require.main === module) {
   exitOnHelp(USAGE);
@@ -280,5 +288,3 @@ if (require.main === module) {
     process.exit(1);
   }
 }
-
-module.exports = { analyzeSpec, buildMatrix, computeCoverage, formatPathsReport, formatViolation };
