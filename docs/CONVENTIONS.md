@@ -255,6 +255,12 @@ key 按本机项目、规则、对象和原因去重。observedRevision、eviden
 
 task inspect 的 capabilities.claim 与 isolatedResume 表示命令可用。宿主按 ADR-047 的隔离接口独立确认权限和在途活动。标记 XIRANG_AUTONOMOUS 的 CLI 不能直接写入。任一返回的 authorized 都是 false，CLAIMED、OBSERVED 或 RESUMED 均不证明验收，下一动作仍须单独验证。
 
+### 变化和周期巡检
+
+受信本机宿主可显式调用 pollSignals。默认关闭。observe 只读，巡检时间由宿主管理。execute 需要 scan 和 local 权限才可保存巡检游标。开启 claim 还要逐项检查权限。每轮至多登记一个诊断任务。手动 task scan 始终不写游标。事件只负责唤醒，离线期间错过的多轮合并补查，按当前任务与证据重新排序。
+
+IDLE 表示未到期且没有有效变化。YIELDED 表示优先处理现有用户任务。OBSERVED 可能包含待处理项，CLAIMED 只证明新建了诊断任务。changed 列出新增或证据发生变化的问题键。BLOCKED 时先核实锁、状态和真实任务，不能把游标当成执行凭证。详细约定见息壤源 ADR-049。
+
 ### 自主动作预检
 
 `pnpm agent -- task plan-action --task <id> [--action <name>] [--target <env>] [--json]` 从任务绑定的工作区预检。可选 inspect、scan、push、merge、deploy、verify-environment。后两项必须指定 test、staging 或 production。缺省在 TDD 预览 push，QA 预览 merge，其余阶段预览 inspect。输出 effects、reasons 和预算。未连接可信宿主时返回 BLOCKED，不发出授权。未知参数和无法确认的脚本同样阻断。
