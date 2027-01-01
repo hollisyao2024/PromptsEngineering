@@ -1125,6 +1125,11 @@ function main() {
   receipt.qa_verdict = risk ? 'PASS_WITH_RISK' : 'PASS';
   if (noModuleReason) receipt.no_module_reason = noModuleReason;
   log(`QA_VERDICT=${receipt.qa_verdict}`, VERDICT_COLORS[receipt.qa_verdict]);
+  // Shadow comparison is additive. A failed comparison never grants a
+  // receipt for autonomous delivery and never suppresses a manual blocker.
+  if (templateSource || config.autonomy?.enabled === true) {
+    require('./qa-delivery-evidence').compareDelivery({ repoRoot, mainRoot, config, templateSource }, receipt);
+  }
   const receiptPath = writeQaVerificationReceipt(config, mainRoot, repoRoot, receipt);
   log(`QA_RECEIPT=${receiptPath}`, 'green');
   log(`BASE_BRANCH=${receipt.base_branch}`, 'gray');

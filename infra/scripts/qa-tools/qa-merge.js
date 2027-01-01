@@ -1640,6 +1640,11 @@ async function main(authority) {
     const config = loadConfig({ repoRoot });
     const baseBranch = config.baseBranch || 'main';
     const mainWorkspacePath = resolveMainWorkspacePath(mainRepoRoot, baseBranch);
+    if (authority !== undefined) {
+      require('./qa-delivery-evidence').requireMergeProof({
+        repoRoot, mainRoot: mainRepoRoot, config, expectedTask: authority.taskId,
+      });
+    }
     if (path.resolve(mainWorkspacePath) !== path.resolve(process.cwd())) {
       console.log(`\x1b[36m${baseBranch} 当前位于独立 worktree：${mainWorkspacePath}\x1b[0m`);
     }
