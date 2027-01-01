@@ -16,6 +16,7 @@ function runGit(args, options = {}) {
   const result = spawnSync('git', args, {
     cwd: options.cwd || process.cwd(),
     encoding: 'utf8',
+    env: options.env || process.env,
     stdio: 'pipe',
   });
 
@@ -160,6 +161,11 @@ function evaluateCompletionGuard(input) {
       // NEXT_COMMANDS is auto-run by tdd-finish; lifecycle recovery needs a human decision.
       manualCommands: [...new Set(blockers.flatMap((blocker) => blocker.nextCommands))],
     };
+  }
+
+  if (input.taskId && input.deliveryVerified === false) {
+    return { ...block('交付意图、主干、标签或分支清理尚未独立复核。', 'unmerged', { branch, dirty }),
+      nextCommands: [], nextAction: 'Read the delivery evidence and verify external effects before recovery.' };
   }
 
   if (input.localDelivery ? branch === input.baseBranch : MAIN_BRANCHES.has(branch)) {
@@ -400,6 +406,17 @@ function main() {
     const repoRoot = resolveRepoRoot({ scriptDir: __dirname });
     const lifecycle = collectLifecycleState(repoRoot, args);
     const state = { ...collectGitState(repoRoot), ...lifecycle, taskId: args.taskId };
+    if (args.taskId) {
+      const tasks = require('../agent-runner/agent-task');
+      const ctx = tasks.runtimeContext(repoRoot);
+      const saved = tasks.readTaskState({ ...ctx, taskId: args.taskId });
+      if (saved.delivery) {
+        const { buildGitHubGitEnv } = require('../shared/github-auth');
+        const git = command => runGit(command, { cwd: repoRoot,
+          env: buildGitHubGitEnv({ repoRoot, cwd: repoRoot, args: command, env: process.env }) }).stdout.trim();
+        state.deliveryVerified = require('../shared/delivery-ledger').checkDelivery(saved, ctx.config, git);
+      }
+    }
     const result = evaluateCompletionGuard(state);
     printResult(result);
     process.exit(result.ok ? 0 : 1);
