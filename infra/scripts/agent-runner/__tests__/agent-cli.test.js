@@ -19,6 +19,7 @@ const QA_HELP_SUBCOMMANDS = Object.freeze([
   'repro',
   'mutate',
   'setup',
+  'eval',
 ]);
 
 test('unified agent CLI routes stable workflow commands', () => {

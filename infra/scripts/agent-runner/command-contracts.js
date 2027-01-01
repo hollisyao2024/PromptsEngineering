@@ -40,6 +40,7 @@ register('qa', 'paths|automate|design pending', 'read', '读取路径、进度�
 register('qa', 'integrity check|design check', 'read', '检查已有规格或测试差异');
 register('qa', 'integrity|design|design context|design attest|design amend|integrity waive|mutate accept', 'local', '部分子命令可写上下文、回执或豁免证据');
 register('qa', 'plan|setup', 'local', '生成材料或补充配置');
+register('qa', 'eval', 'local', '离线评分或在已登记的隔离任务内启动受限本机进程，不授予启用权');
 register('qa', 'auto|run|repro|mutate|mutate run|verify', 'local configured', '可能调用驱动、写报告、撤销旧回执或启动业务套件');
 register('qa', 'merge', 'local remote configured', '可能合并、提交版本、推送标签、清理分支及目录');
 register('template', 'sync|backfill', 'local network remote configured', '固定官方源并更新本地内容，回灌可登记源任务');

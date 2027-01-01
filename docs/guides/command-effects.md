@@ -18,6 +18,8 @@ node -e "const c=require('./infra/scripts/agent-runner/command-contracts'); for 
 
 这是按命令族保守汇总的风险清单，不是调用许可。所有条目均返回 `authorized: false`。不解析命令字符串，不自动执行示例。示例只用于检查路由，未必包含实际运行所需的任务、文件、环境和权限。可配置命令的实际影响可能包括任意外部操作。新增入口应同步更新 `command-contracts.js` 和独立契约测试。
 
+qa eval 的 offline-v1 仅本机计算。isolated-v1 启动固定示例子进程，需要绑定运行中的独立任务。命令族按 local 管理。脚本结果不授权执行或自动应用候选。
+
 ## 运行条件
 
 - 任务输入为目标、验收及步骤。任务事实由 state.json 保存，步骤完成不证明主干、真实环境或生产交付完成。恢复可执行审计并改变中断步骤，不能用作轮询。

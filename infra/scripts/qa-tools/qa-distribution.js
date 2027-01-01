@@ -10,7 +10,7 @@ const { createHash } = require('node:crypto');
 
 const hash = data => createHash('sha256').update(data).digest('hex');
 const cli = 'infra/scripts/agent-runner/agent-cli.js';
-const required = ['task inspect', 'task scan', 'task plan-action', 'qa paths', 'qa verify', 'qa merge', 'tdd push'];
+const required = ['task inspect', 'task scan', 'task plan-action', 'qa paths', 'qa verify', 'qa merge', 'tdd push', 'qa eval'];
 
 function checkInstalled(target) {
   const { names, lookup } = require('../agent-runner/command-contracts');
@@ -95,12 +95,14 @@ function probeDistribution(source) {
       ['task scan', ['task', 'scan', '--json'], 0],
       ['task plan-action', ['task', 'plan-action', '--task', 'absent', '--json'], 1],
       ['qa paths', ['qa', 'paths', '--find', 'task inspect', '--cli', '--json'], 0],
+      ['qa eval', ['qa', 'eval', '--skill', 'all', '--suite', 'offline-v1', '--json'], 0],
     ];
     for (const [name,args,code] of samples) {
       phase = 'CLI_' + name.replace(' ', '_').toUpperCase();
       const out = JSON.parse(execute(root, target, process.execPath, [cli, ...args], code));
       if (out.status !== (code ? 'BLOCKED' : 'OK') || out.authorized !== false || out.sideEffects !== 'NONE'
         || (name === 'task inspect' && out.autonomy.enabled !== false)
+        || (name === 'qa eval' && (out.comparison?.candidatePassed !== 21 || out.activated !== false || out.modelStatus !== 'UNVERIFIED'))
         || (name === 'qa paths' && out.matches?.[0]?.entry !== 'task inspect')) throw Error('Contract mismatch');
     }
     outcome = { status: 'PASS', count: contents.length, contracts: required, converged: true,

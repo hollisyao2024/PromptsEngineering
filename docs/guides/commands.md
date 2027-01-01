@@ -10,6 +10,7 @@
 | 更新已接入的模板 | 对应实际项目的 AI 会话 | 更新息壤模板。 | 明确当前项目绝对路径 → 更新任务与独立 worktree → 固定 GitHub 官方 main 同步 → 验证、QA、合并 |
 | 只检查，不修改 | 相应项目的 AI 会话 | 只读检查息壤接入状态，列出缺少的配置，不修改文件。 | 只读核查，不创建任务、worktree或自动修复 |
 | 查看自主能力 | 已安装探测命令的仓库 | 只读执行 `pnpm agent -- task inspect --json`，列出阻塞和验收缺口。 | 只读本地状态，不启动宿主、恢复任务或批准执行 |
+| 核对 Skill 评分逻辑 | 支持 qa eval 的项目 | `pnpm agent -- qa eval --skill all --suite offline-v1 --json` | 只做合成样本评估，真实模型仍待验 |
 | 单次本机巡检 | 已确认项目根 | `pnpm agent -- task scan --json` | 不认领、不启用常驻进程。宿主的暂停和恢复见通用约定 §7 |
 | 认领一条本机线索 | 启用本机认领的项目主工作区 | `pnpm agent -- task claim --candidate <key> --json` | 只登记诊断，已有任务只观察 |
 | 只恢复指定任务 | 已核实任务 ID | `pnpm agent -- task resume --task <id> --isolated --json` | 不执行全仓清理，活动进程和未明锁阻断 |
