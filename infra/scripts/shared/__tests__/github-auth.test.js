@@ -403,12 +403,31 @@ function collectScriptSources(dir, found = []) {
   return found;
 }
 
+function hasGitWriteArgs(source) {
+  // Only ignore literal action sets. Keep scanning the rest of the file and
+  // any expressions nested inside a Set for real Git argument arrays.
+  const code = source.replace(
+    /^\s*const\s+\w+\s*=\s*new\s+Set\s*\(\s*\[\s*(?:(?:'\w+'|"\w+")\s*,\s*)+(?:'\w+'|"\w+")\s*\]\s*\)\s*;/gmu,
+    ''
+  );
+  return /\[\s*['"](?:commit|tag)['"]\s*,/u.test(code);
+}
+
+test('identity scan distinguishes action sets from commit and tag arguments', () => {
+  const actions = "const actions = new Set(['commit','feature','tag']);";
+  assert.equal(hasGitWriteArgs(actions), false);
+  assert.equal(hasGitWriteArgs("const names = new Set([\"tag\", \"main\"]);"), false);
+  assert.equal(hasGitWriteArgs(actions + "\ngit(['commit', '-m', msg]);"), true);
+  assert.equal(hasGitWriteArgs('const args = [ "tag", "-a", name ];'), true);
+  assert.equal(hasGitWriteArgs("new Set([git(['tag', '-a', name])]);"), true);
+});
+
 test('every script that creates commits or annotated tags builds its git env through the identity-aware helpers', () => {
   const scriptsRoot = path.resolve(__dirname, '..', '..');
   const creators = new Map();
   for (const file of collectScriptSources(scriptsRoot)) {
     const source = fs.readFileSync(file, 'utf8');
-    if (/\[\s*['"](?:commit|tag)['"]\s*,/u.test(source)) {
+    if (hasGitWriteArgs(source)) {
       creators.set(path.relative(scriptsRoot, file).split(path.sep).join('/'), source);
     }
   }
