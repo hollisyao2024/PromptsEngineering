@@ -10,13 +10,17 @@ const { createHash } = require('node:crypto');
 
 const hash = data => createHash('sha256').update(data).digest('hex');
 const cli = 'infra/scripts/agent-runner/agent-cli.js';
-const required = ['task inspect', 'task scan', 'task plan-action', 'qa paths', 'qa verify', 'qa merge', 'tdd push', 'qa eval'];
+const required = ['task inspect', 'task scan', 'task plan-action', 'qa paths', 'qa verify', 'qa merge', 'tdd push', 'qa eval',
+  'scan', 'verify', 'auto', 'auto start', 'auto status', 'auto pause', 'auto resume', 'auto stop', 'auto report'];
 
 function checkInstalled(target) {
   const { names, lookup } = require('../agent-runner/command-contracts');
   const files = new Set(['AGENTS.md', 'RULES.md', 'docs/CONVENTIONS.md', 'xirang.lock.json',
     '.xirang/baselines.json', cli, 'infra/scripts/shared/autonomy-policy.js',
     'AgentRoles/Handbooks/AUTONOMY.md', 'infra/scripts/agent-runner/autonomy-host.js',
+    'infra/scripts/agent-runner/shortcut-input.js', 'infra/scripts/agent-runner/autonomy-control.js',
+    'infra/scripts/agent-runner/autonomy-ipc.js', 'infra/scripts/qa-tools/qa-shortcut.js',
+    'infra/scripts/qa-tools/qa-shortcut-scope.js',
     'infra/scripts/agent-runner/autonomy-budget.js', 'infra/scripts/qa-tools/qa-pilot.js',
     'infra/scripts/agent-runner/autonomy-handoff.js', 'infra/scripts/ops-tools/autonomy-release.js',
     'infra/scripts/shared/external-record.js', 'infra/scripts/qa-tools/qa-eval.js',
@@ -95,6 +99,9 @@ function probeDistribution(source) {
       "const c=require('./infra/scripts/agent-runner/command-contracts');process.stdout.write(JSON.stringify(c.names.map(n=>[n,c.lookup(n).source,c.lookup(n).effects])))"]);
     if (installed !== JSON.stringify(routes)) throw Error('Route drift');
     const samples = [
+      ['scan', ['/scan', '--json'], 0],
+      ['scan zh', ['检查遗漏', '--json'], 0],
+      ['auto status', ['auto', 'status', '--json'], 0],
       ['task inspect', ['task', 'inspect', '--json'], 0],
       ['task scan', ['task', 'scan', '--json'], 0],
       ['task plan-action', ['task', 'plan-action', '--task', 'absent', '--json'], 1],

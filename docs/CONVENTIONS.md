@@ -233,6 +233,14 @@ pnpm agent -- qa run
 
 `pnpm agent -- qa setup [--dry-run]` 一键配置：检测项目测试运行器，只补稀疏 `agent.config.json` 中缺失的 `qa.business.suites`、`qa.repro.command` 与 `qa.mutation.*`，规格就绪（与业务验收门禁的阻断条件对齐）时才开启 `qa.business.enabled`；显式 `enabled:false` 的节与项目已写的值保持不动，报告目录追加到 `.gitignore`。正式写入只在 linked worktree 执行，模板源跳过。`pnpm agent -- qa automate --all` 只读汇总全部模块的业务测试自动化进度。
 
+### 巡检、验收和连续开发
+
+支持 `pnpm agent -- /scan`（检查遗漏）、`/verify`（自主验收）、`/auto`（连续开发）。可省略斜杠或把命令替换为对应中文。前三项均支持 `--module <域>`，域名来自原子 AC 的模块目录。后台六个子命令为 `/auto start|status|pause|resume|stop|report`，仅在主工作区按项目控制。完整中文、参数、授权、续跑与输出见[自主执行与恢复](../AgentRoles/Handbooks/AUTONOMY.md)。
+
+- `/scan` 复用只读 task scan。按模块时只列能归属该域的 AC 与路径。
+- `/verify` 需要本次业务测试及独立读回。项目可在 `qa.shortcutSuites` 中以模块名映射非空、无重复的套件名数组。每项必须已在 `qa.business.suites` 登记。模块结果独立保存，不能用于签发项目 QA 回执。另可按手册绑定任务与 `qa.auto` 驱动。
+- `/auto` 由当前编码 Agent 持续推进。输出 PENDING 时按授权继续执行。只有明确的 `/auto start` 启动本机观察或连接执行宿主。未授权默认关闭。命令输出不授予额外权限。
+
 ### 自主能力探测
 
 `pnpm agent -- task inspect [--json] [--task <id>]` 只读列出本机已有任务、待验收数量、缺证数量、阻塞类型和项目声明。需要单个 JSON 文档时直接运行 `node infra/scripts/agent-runner/agent-cli.js task inspect --json`，避免包管理器自身的输出。协议 version 为 1，status 为 OK 或 BLOCKED，失败退出码非零，reason 指出参数、配置、任务缺失或状态错误。sideEffects 为 NONE，authorized 为 false，acceptance 为 UNVERIFIED。空列表不代表验收通过。pendingAcceptance 与 missingEvidence 分别统计未标记完成和无证据条目的验收项，证据内容另行验证。

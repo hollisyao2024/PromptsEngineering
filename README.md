@@ -8,6 +8,8 @@
 
 [常用指令](docs/guides/commands.md) · [快速上手](docs/guides/quickstart.md) · [插件入口](docs/guides/plugin-quickstart.md) · [并行协作教程](docs/guides/parallel-collaboration.md) · [完整使用参考](docs/guides/template-reference.md) · [English](README.en.md)
 
+在已接入项目里，可以说“检查遗漏”“自主验收”“连续开发”，也可以发 `/scan`、`/verify`、`/auto`。参见[中文和快捷命令对照表](docs/guides/commands.md#巡检验收和连续开发)。
+
 ## 一个项目，三种协作方式
 
 | 协作场景 | 怎样使用息壤 |
