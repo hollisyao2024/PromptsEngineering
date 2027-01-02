@@ -26,6 +26,23 @@ node infra/scripts/agent-runner/agent-cli.js task scan --json
 
 产品取舍、范围扩展、验收口径或权限变更仍需人决定。不可逆操作、无可靠读回的提交、实际项目开通和对外发布必须有独立授权与目标证据。优先把重复的确定性检查放入程序。判断类经验整理为 Skill 候选，用原场景、反例及留出样本验证后按变更流程交付。
 
+## 本机快捷命令
+
+在主工作区显式配置 `autonomy.enabled=true` 和 `mode=observe`，设置 `signals.changes` 与 `signals.intervalMinutes`。按[中文速查](commands.md)操作，或在终端逐条调用。
+
+```bash
+pnpm agent -- /auto start
+pnpm agent -- /auto status
+pnpm agent -- /auto pause
+pnpm agent -- /auto resume
+pnpm agent -- /auto report
+pnpm agent -- /auto stop
+```
+
+借助本机控制通道跨终端操作同一实例。查看实例标识、监听状态、巡检结果、任务、阻塞和预算上限。执行宿主可返回本项目滚动一小时的实测和预留合计。停止前先导出本次报告。停止返回 DRAINING 或 VERIFY_REQUIRED 时仍保留控制端，按下文核实，确认排空后才能退出。NOT_CONNECTED 不能证明其他入口已冻结。
+
+执行模式须由单独受信宿主从固定版本加载 `serveControl({cwd, projectId, authority, budget, diagnose, onResult})`，接口见 [ADR-060](../adr/060-arch-autonomy-shortcuts.md)。配置文件不能独立授予无人值守执行能力。
+
 ## 只观察的宿主示例
 
 只在已授权的临时项目主干配置 `autonomy.enabled=true`、`mode=observe`。无需授予写入动作。下例运行在隔离的受信 Node 宿主中。templateRoot、projectRoot、registeredProjectId 和 supervisor 由宿主独立固定。不要从任务描述、候选分支或待检查项目加载授权代码。
@@ -46,7 +63,7 @@ async function observeOnce({ templateRoot, projectRoot, registeredProjectId, sup
 }
 ```
 
-单次观察不用 start。持续进程需按[本机宿主协议](../adr/051-arch-local-host.md)单独安装和授权。执行模式还需 readScopes、[预算与计量](../adr/050-arch-host-budget.md)及隔离执行器。内置调度负责发现、认领和诊断。具体应用的代码修复、业务驱动、模型调用、开机自启和生产部署不会自动接通。
+单次观察不用 start。内置进程支持持续观察。执行模式还需 readScopes、[预算与计量](../adr/050-arch-host-budget.md)及隔离执行器。内置调度负责发现、认领和诊断。具体应用的代码修复、业务驱动、模型调用、开机自启和生产部署不会自动接通。
 
 ## 停用顺序
 

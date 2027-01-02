@@ -17,6 +17,11 @@ function register(domain, verbs, effects, reason, suffix = []) {
   }
 }
 
+register('', 'scan', 'read', '巡检本机候选与已核验项，模块范围只看对应规格');
+register('', 'verify', 'local configured', '按范围运行登记的验收套件或绑定任务的纠错循环');
+register('', 'auto', 'local configured', '当前代理按任务持续推进，可在绑定步骤执行测试和修复');
+register('auto', 'status|report', 'read', '向本机宿主查询当前状态及实际观测计数');
+register('auto', 'start|pause|resume|stop', 'local configured', '显式控制项目对应的宿主，执行能力须独立授权');
 register('task', 'inspect', 'read', '只读主工作区配置和任务摘要，不执行恢复或授权');
 register('task', 'scan', 'read', '只读本地证据，不领取任务或触发验证');
 register('task', 'plan-action', 'read', '只读预检候选动作，不授予自主执行权');

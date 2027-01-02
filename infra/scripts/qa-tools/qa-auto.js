@@ -140,7 +140,7 @@ function checkSpecs(root, specs) {
   }
 }
 
-async function executeConfigured(options, context, target) {
+async function executeConfigured(options, context, target, { structured = false } = {}) {
   if (!options.taskId || !options.stepId) throw new Error('configured execution requires --task and --step');
   const read = () => readTaskState({ runsRoot: context.runsRoot, taskId: options.taskId });
   validateBinding(context, read(), options.stepId);
@@ -199,13 +199,14 @@ async function executeConfigured(options, context, target) {
         unknown ? '核实命令及外部副作用后通过task恢复，不自动重放' : '继续所选范围测试闭环',
         unknown ? { failureKind: 'unknown_result', executionState: 'unknown' } : {});
       outstanding = unknown;
-      console.log(`COMMAND=${stage}|${entry.name}|${exitCode}|${evidence}`);
+      if (!structured) console.log(`COMMAND=${stage}|${entry.name}|${exitCode}|${evidence}`);
       if (specDigest() !== specifications) throw new Error('specifications changed during execution; return to PRD/QA before continuing');
       return { exitCode, unknown };
     }, history);
     record(result.status === 'VERIFY_REQUIRED' ? 'verify_required' : result.status === 'TESTS_PASSED' ? 'running' : 'blocked',
       `QA_AUTO_RESULT=${JSON.stringify({ ...result, ...binding, logs })}`,
       result.status === 'TESTS_PASSED' ? '完成最终提交、绑定TEST_SCOPE_RESULT、适用qa run及qa verify；尚未签发QA回执' : '诊断失败/核实副作用，保留日志与原测试；不要盲重试');
+    if (structured) return result;
     console.log(`STATUS=${result.status === 'TESTS_PASSED' ? 'PENDING' : 'BLOCKED'}\nTEST_RESULT=${result.status}\nREPAIRS=${result.repairs}\nSUMMARY=所选测试执行结束；QA验收独立判定\nNEXT_ACTION=读取任务证据，完成最终HEAD的QA验证`);
     return result.status === 'TESTS_PASSED' ? 0 : 1;
   } catch (error) {
@@ -239,4 +240,4 @@ if (require.main === module) main().then(code => { process.exitCode = code; }).c
   console.error(`STATUS=BLOCKED\nSUMMARY=QA自动闭环未完成\nREASON=${error.message}\nNEXT_ACTION=核实配置、任务与副作用后继续；不得改写预期`);
   process.exitCode = 1;
 });
-module.exports = { parseArgs, resolveTarget, agentProtocol, runCycle, validateBinding, main };
+module.exports = { parseArgs, resolveTarget, agentProtocol, runCycle, validateBinding, executeConfigured, main };

@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { isHelpRequest: isOwnHelpRequest } = require('../shared/cli-help');
 const { spawnExitCode } = require('../shared/spawn-exit');
+const { resolveShortcut } = require('./shortcut-input');
 
 const ROUTES = new Map([
   ['run', 'infra/scripts/agent-runner/agent-run.js'],
@@ -78,6 +79,8 @@ function slashAppRoute(action, rest, target = '') {
 
 function resolveCommand(argv) {
   const args = normalizeArgv(argv);
+  const shortcut = resolveShortcut(args);
+  if (shortcut) return shortcut;
   const [domain = '', action = '', ...rest] = args;
   if (domain === 'architecture') {
     return { script: 'architecture/scripts/cli.js', args: [action || 'help', ...rest] };
@@ -151,6 +154,15 @@ function resolveCommand(argv) {
 function printHelp() {
   console.log(`Usage: pnpm agent -- <command> [args]
 
+Autonomy shortcuts (also accept the names without /):
+  /scan   [--module <name>] [--json]   检查遗漏
+  /verify [--module <name>] [--json]   自主验收
+  /auto   [--module <name>] [--json]   连续开发 (current agent)
+  /auto start|status|pause|resume|stop|report [--json]
+  启动持续自主运行 | 查看自主运行状态 | 暂停自主运行 | 恢复自主运行 | 停止自主运行 | 汇总自主运行成果
+  /verify or /auto: --task <id> --step <S1> for a bound qa.auto cycle.
+  See AgentRoles/Handbooks/AUTONOMY.md for scopes, controls and permissions.
+
 Core commands:
   test --file <test-file> -- <runner> [args]
   task <paths|context|inspect|scan|plan-action|claim|start|checkpoint|exec|resume|extend|transition|finish|cancel>
@@ -214,12 +226,17 @@ function main(argv = process.argv.slice(2)) {
   }
   // A marked worker without the supervisor's in-process reader may only
   // observe. Never dispatch an unclassified command into a child process.
-  if (process.env.XIRANG_AUTONOMOUS !== undefined
+  const shortcut = resolveShortcut(args);
+  if (process.env.XIRANG_AUTONOMOUS !== undefined && shortcut?.args[0] !== 'scan'
       && !(args[0] === 'task' && ['inspect', 'scan', 'plan-action'].includes(args[1]))) {
+    if (shortcut?.args.includes('--json')) {
+      console.log(JSON.stringify({status:'BLOCKED',reason:'HOST_REQUIRED',authorized:false,acceptance:'UNVERIFIED'}));
+      return 1;
+    }
     console.error('STATUS=BLOCKED\nAUTONOMY_BLOCKED=HOST_REQUIRED\nNEXT_ACTION=Use a trusted supervisor.');
     return 1;
   }
-  const resolved = resolveCommand(args);
+  const resolved = shortcut || resolveCommand(args);
   assertScriptInstalled(resolved.script, process.cwd());
   const result = spawnSync(process.execPath, [resolved.script, ...resolved.args], {
     cwd: process.cwd(),
@@ -234,6 +251,11 @@ if (require.main === module) {
   try {
     process.exitCode = main();
   } catch (error) {
+    if (error.message === 'INVALID_SHORTCUT' && process.argv.includes('--json')) {
+      console.log(JSON.stringify({status:'BLOCKED',reason:'INVALID_SHORTCUT',authorized:false,acceptance:'UNVERIFIED'}));
+      process.exitCode = 1;
+      return;
+    }
     console.error('STATUS=BLOCKED');
     console.error(`REASON=${error.message}`);
     if (error.nextAction) console.error(`NEXT_ACTION=${error.nextAction}`);

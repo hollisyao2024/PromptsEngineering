@@ -164,9 +164,9 @@ function createLocalRunner(options) {
   function start() {
     if (closed) return outcome('STOPPED');
     if (paused) return outcome('BLOCKED', 'PAUSED');
-    if (listening) return outcome('LISTENING');
     try {
       const ctx = context();
+      if (listening) return outcome('LISTENING');
       if (ctx.config.autonomy.signals.changes) {
         watcher = fs.watch(cwd, { recursive: true }, (_, name) => {
           if (listening && inputChange(name)) change();
@@ -237,7 +237,7 @@ function createLocalRunner(options) {
     } catch { return unknown('UNVERIFIED_STATE'); }
   }
 
-  return { start, shutdownStatus, online: () => listening, once: () => round({ manual: true }),
+  return { start, shutdownStatus, online: () => listening, busy: () => active, once: () => round({ manual: true }),
     recover: taskId => round({ taskId }), pause: () => control(true), releasePause: () => control(false),
     stop() { closed = true; detach(); return outcome('STOPPED'); } };
 }

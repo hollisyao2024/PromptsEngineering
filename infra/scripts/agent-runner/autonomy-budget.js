@@ -4,7 +4,7 @@
 // This module cannot call a provider, signal a child, accept QA or edit a task.
 const { primaryContext } = require('./autonomy-inspect');
 const { stop } = require('./task-activity');
-const { digest, projectKey, withIndex } = require('./autonomy-store');
+const { digest, projectKey, readIndex, withIndex } = require('./autonomy-store');
 const { decide } = require('../shared/autonomy-policy');
 const { isSamePath } = require('../worktree-tools/worktree-core');
 
@@ -184,7 +184,27 @@ function createBudget(host) {
     });
   }
 
-  return { control, reserve, perform, recover: id => settle(id, true), backoff, pauseSnapshot };
+  // A read-only view of the last atomic publication, never an authorization.
+  // Active reservations survive the rolling hour. Do not expose other projects.
+  function usage(project) {
+    return execute(() => {
+      if (!hash(project) || host.allowControl?.('inspect') !== true) stop('CONTROL_DENIED');
+      const now = host.clock?.() ?? Date.now();
+      if (!number(now)) stop('INVALID_CLOCK');
+      const ledger = readLedger(readIndex(ctx, 'budget'), now);
+      const rows = ledger.entries.filter(row => row.project === project);
+      const sum = field => rows.reduce((total, row) => {
+        const value = field === 'durationMs' && row.ended === null ? Math.max(row.durationMs, now - row.started) : row[field];
+        if (!number(total + value)) stop('INVALID_BUDGET');
+        return total + value;
+      }, 0);
+      return { status: ledger.paused ? 'PAUSED' : 'READY', active: rows.filter(row => row.ended === null).length,
+        tasks: new Set(rows.map(row => row.task)).size, durationMs: sum('durationMs'),
+        calls: sum('calls'), costMicros: sum('costMicros') };
+    });
+  }
+
+  return { control, reserve, perform, recover: id => settle(id, true), backoff, pauseSnapshot, usage };
 }
 
 module.exports = { createBudget };

@@ -128,6 +128,7 @@ async function runBusinessSuites({
   killGraceMs = 5000,
   now = () => new Date(),
   handleSignals = true,
+  shortcutModule = null,
   repeat = null,
 } = {}) {
   const business = resolveBusinessConfig(config);
@@ -184,6 +185,8 @@ async function runBusinessSuites({
   try {
     ensureContainerDirectories(config, mainRoot, ['tmp']);
     directory = resultsDirectory(config, mainRoot, repoRoot);
+    // Partial runs must never replace the project evidence consumed by qa verify.
+    if (shortcutModule) directory = require('./qa-shortcut-scope').moduleDirectory(directory, shortcutModule);
     for (const suite of business.suites) removeReport(repoRoot, suite.report);
     const status = git(repoRoot, ['status', '--porcelain', '--untracked-files=normal']);
     worktreeClean = status.ok && status.stdout === '';

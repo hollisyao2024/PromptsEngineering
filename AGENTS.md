@@ -176,4 +176,4 @@ pnpm agent -- finish
 跨目录且完整性影响正确性时，Discovery 与 Editing 必须分离，细则见 `docs/CONVENTIONS.md` §全仓扫描。
 
 ## 稳定命令入口
-优先使用 `pnpm agent -- <domain> <action>`：`task`、`worktree`、`tdd`、`qa`、`template`、`architecture`、`dev`、`app`、`build`、`ship`、`cd`、`ci`、`env`、`private`、`finish`。已有项目中的旧 package aliases 作为兼容入口保留；新模板不继续扩张别名集合。 自主执行、暂停及恢复按需读取 `AgentRoles/Handbooks/AUTONOMY.md`，项目未授权时保持关闭。
+优先使用 `pnpm agent -- <domain> <action>`：`task`、`worktree`、`tdd`、`qa`、`template`、`architecture`、`dev`、`app`、`build`、`ship`、`cd`、`ci`、`env`、`private`、`finish`。已有项目中的旧 package aliases 作为兼容入口保留；新模板不继续扩张别名集合。 用户说“检查遗漏 / 自主验收 / 连续开发”或输入 `/scan`、`/verify`、`/auto` 及其子命令时，按 `AgentRoles/Handbooks/AUTONOMY.md` 执行。接到 PENDING 时按授权继续，后台未授权保持关闭。

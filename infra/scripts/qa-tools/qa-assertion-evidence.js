@@ -77,12 +77,13 @@ function manualRow(ac, facts, readAttestation) {
   return row;
 }
 
-function evaluateAssertionEvidence(options, evaluateBusinessGate) {
+function evaluateAssertionEvidence(options, evaluateBusinessGate, shortcutModule = null) {
   try {
     const { repoRoot, mainRoot = repoRoot, config, headSha, targets, expectedEnvironment = environment() } = options;
     if (!Array.isArray(targets) || !targets.length || new Set(targets).size !== targets.length) return blocked('TARGETS_REQUIRED');
     if (!resolveBusinessConfig(config).enabled) return blocked('BUSINESS_DISABLED');
-    const directory = resultsDirectory(config, mainRoot, repoRoot);
+    const base = resultsDirectory(config, mainRoot, repoRoot);
+    const directory = shortcutModule ? require('./qa-shortcut-scope').moduleDirectory(base, shortcutModule) : base;
     const docs = path.join(repoRoot, 'docs');
     for (const dir of [docs, path.join(docs, 'prd-modules'), path.join(docs, 'qa-modules'),
       path.dirname(path.dirname(directory)), path.dirname(directory), directory, path.join(directory, 'reports')]) {
@@ -103,7 +104,7 @@ function evaluateAssertionEvidence(options, evaluateBusinessGate) {
     const clean = () => localGit(repoRoot, 'rev-parse', 'HEAD') === headSha
       && !localGit(repoRoot, 'status', '--porcelain', '--untracked-files=normal');
     if (!clean()) return blocked('TARGET_CHANGED');
-    const gate = evaluateBusinessGate({ repoRoot, mainRoot, config, headSha });
+    const gate = evaluateBusinessGate({ repoRoot, mainRoot, config, headSha, directory });
     const fatal = gate.blocks.find(x => !['AC_NOT_PROVEN', 'PATH_COVERAGE_GAP'].includes(x.code));
     if (fatal) return blocked(fatal.code);
     if (gate.risks.some(x => x.code === 'RISK_FLAKY')) return blocked('FLAKY');
